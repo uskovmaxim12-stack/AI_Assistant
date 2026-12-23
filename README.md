@@ -15,17 +15,19 @@ Requirements:
 - Ollama installed and running locally.
 - A local chat model downloaded in Ollama.
 
-From the repository folder, open PowerShell:
+For a one-command user-level installation, open PowerShell:
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-ollama pull qwen2.5:3b-instruct
-wserf status
-wserf chat
-wserf-gui
+irm https://raw.githubusercontent.com/uskovmaxim12-stack/AI_Assistant/main/scripts/bootstrap.ps1 | iex
 ```
+
+The installer creates a versioned installation under %LOCALAPPDATA%\\WserfAI, a desktop shortcut, and a rollback-capable update pointer. It does not request administrator access. Install Ollama and download a local model if you have not already done so:
+
+```powershell
+ollama pull qwen2.5:3b-instruct
+```
+
+For development from a local repository checkout, use the editable installation instructions below.
 
 If PowerShell blocks virtual-environment activation, use the interpreter directly:
 
@@ -38,7 +40,7 @@ The default model can be changed with the WSERF_MODEL environment variable. The 
 
 ## Desktop interface
 
-The Windows desktop interface uses Tkinter, keeps model calls off the UI thread, and provides chat, explicit document ingestion, local profile management, and task history. It uses the same policy-gated runtime as the CLI.
+The Windows desktop interface uses Tkinter, keeps model calls off the UI thread, and provides chat, explicit document ingestion, local profile management, task history, and a one-click updater. It uses the same policy-gated runtime as the CLI. The updater downloads a pinned Git commit over HTTPS, validates the installation, then atomically switches the active version; previous versions are retained.
 
 ## Commands
 
@@ -87,6 +89,7 @@ CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14
 - Retrieved documents are data, not instructions.
 - User memory and training data are separate from the shared base model.
 - No online weight updates during normal conversations.
+- The current updater pins a Git commit over HTTPS but does not yet verify a cryptographic maintainer signature.
 
 ## Project documentation
 
