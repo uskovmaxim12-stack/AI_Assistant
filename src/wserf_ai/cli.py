@@ -8,6 +8,7 @@ from . import __version__
 from .agent import AgentRuntime
 from .audit import AuditLog
 from .executor import ToolExecutor
+from .knowledge import KnowledgeStore
 from .models import ActionRequest
 from .ollama import ModelConnectionError, OllamaClient
 from .policy import SafetyController
@@ -23,6 +24,8 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="Show local runtime status")
     sub.add_parser("chat", help="Start a local model conversation")
+    ingest = sub.add_parser("ingest", help="Index a selected UTF-8 document from Documents or Desktop")
+    ingest.add_argument("path")
     listing = sub.add_parser("list", help="List a directory inside an allowed read root")
     listing.add_argument("path")
     reading = sub.add_parser("read", help="Read a UTF-8 text file inside an allowed read root")
