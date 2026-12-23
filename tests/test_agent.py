@@ -53,3 +53,18 @@ def test_allowed_tool_creates_completed_task(tmp_path):
     runtime = AgentRuntime(client=client, executor=executor, tasks=tasks)
     assert "Test note" in runtime.respond("Прочитай файл")
     assert tasks.recent()[0]["state"] == "completed"
+
+def test_targetless_window_task_is_recorded(tmp_path):
+    from wserf_ai.tasks import TaskStore
+
+    raw_call = json.dumps({
+        "type": "tool_call",
+        "tool": "windows",
+        "operation": "list_windows",
+        "target": None,
+    })
+    client = FakeClient([raw_call, json.dumps({"type": "message", "content": "Просмотр окон доступен только на Windows."})])
+    tasks = TaskStore(tmp_path / "tasks.sqlite3")
+    runtime = AgentRuntime(client=client, executor=ToolExecutor(SafetyController(), AuditLog(tmp_path / "audit.jsonl")), tasks=tasks)
+    runtime.respond("Какие окна открыты?")
+    assert tasks.recent()[0]["state"] == "failed"
