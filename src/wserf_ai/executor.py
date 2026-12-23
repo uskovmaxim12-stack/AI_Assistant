@@ -3,6 +3,7 @@ from pathlib import Path
 from .audit import AuditLog
 from .models import ActionRequest, Decision, ToolResult
 from .policy import SafetyController
+from .windows import WindowsInspector
 
 class ToolExecutor:
     def __init__(self, policy: SafetyController, audit: AuditLog):
@@ -14,6 +15,11 @@ class ToolExecutor:
         self.audit.write("policy_decision", tool=request.tool, operation=request.operation, target=request.target, decision=decision.decision.value, reason=decision.reason, risk=decision.risk.value)
         if decision.decision is not Decision.ALLOW:
             return ToolResult(False, "Blocked by safety policy: " + decision.reason)
+        if request.tool == "windows":
+            result = WindowsInspector().list_windows()
+            self.audit.write("tool_result", tool=request.tool, operation=request.operation, ok=result.ok, message=result.message)
+            return result
+
         target = Path(decision.normalized_target or "")
         try:
             if request.operation == "list_dir":
