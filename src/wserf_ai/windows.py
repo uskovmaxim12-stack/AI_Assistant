@@ -43,10 +43,10 @@ class WindowsInspector:
                 user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
                 windows.append({
                     "handle": int(hwnd),
-                    "title": buffer.value,
+                    "title": buffer.value[:250],
                     "process_id": int(process_id.value),
                 })
-                return len(windows) < 100
+                return len(windows) < 60
 
             callback = enum_callback(collect)
             if not user32.EnumWindows(callback, 0):
