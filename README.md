@@ -6,7 +6,7 @@ Wserf AI Assistant is a local-first assistant for conversation, learning, knowle
 
 This repository now contains an executable Python package, a local Ollama chat adapter, a deterministic read-only filesystem executor, audit logging, declarative skill manifests, and a local document retrieval store.
 
-The current release is **not yet a full desktop agent**. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
+The current release is **not yet a full desktop agent**. It can perform one policy-gated read-only filesystem operation per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
 
 ## Quick start (Windows)
 
@@ -70,7 +70,7 @@ CI runs static correctness checks and tests on Python 3.11, 3.12, and 3.13.
 
 ## Safety principles
 
-- The model never grants itself permissions.
+- The model never grants itself permissions. Its only available tool requests are read-only filesystem listing and text reading, each checked by the policy gate.
 - No arbitrary shell execution.
 - No write or delete operation in the current release.
 - Explicit read roots only; system paths are protected.
