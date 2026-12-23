@@ -62,7 +62,7 @@ class SkillRegistry:
         skills = []
         seen = set()
         for resource in sorted(directory.iterdir(), key=lambda item: item.name):
-            if resource.suffix.casefold() != ".json":
+            if not resource.name.casefold().endswith(".json"):
                 continue
             try:
                 data = json.loads(resource.read_text(encoding="utf-8"))
