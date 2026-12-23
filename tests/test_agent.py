@@ -35,3 +35,21 @@ def test_model_cannot_request_shell_tool(tmp_path):
     runtime = AgentRuntime(client=FakeClient([raw]))
     answer = runtime.respond("Выполни команду")
     assert answer == "Запрошенный инструмент или операция не поддерживаются."
+
+def test_allowed_tool_creates_completed_task(tmp_path):
+    from wserf_ai.tasks import TaskStore
+
+    document = tmp_path / "note.txt"
+    document.write_text("Test note", encoding="utf-8")
+    raw_call = json.dumps({
+        "type": "tool_call",
+        "tool": "filesystem",
+        "operation": "read_text",
+        "target": str(document),
+    })
+    client = FakeClient([raw_call, json.dumps({"type": "message", "content": "В файле написано Test note."})])
+    tasks = TaskStore(tmp_path / "tasks.sqlite3")
+    executor = ToolExecutor(SafetyController([tmp_path]), AuditLog(tmp_path / "audit.jsonl"))
+    runtime = AgentRuntime(client=client, executor=executor, tasks=tasks)
+    assert "Test note" in runtime.respond("Прочитай файл")
+    assert tasks.recent()[0]["state"] == "completed"
