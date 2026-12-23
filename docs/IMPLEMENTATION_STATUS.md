@@ -4,26 +4,28 @@
 
 - Python package and CLI entry point.
 - Local-only Ollama adapter and interactive chat mode.
-- Deterministic deny-by-default policy gate with canonicalized paths.
+- Strict JSON planner for a narrow set of read-only tool requests.
+- Independent policy-gated execution for directory listing and UTF-8 text reads.
+- Deterministic deny-by-default policy with canonicalized paths and protected system locations.
 - Explicit read-only root allowlist (Documents and Desktop when present).
 - Read-only directory listing (200-entry cap) and UTF-8 text reading (1 MB cap).
 - JSONL audit events for policy decisions and tool outcomes.
 - Declarative skill manifest validation; executable skills are rejected.
 - Explicit local document ingestion, chunking, SQLite storage, and source-labelled retrieval.
-- Explicit local profile storage with list, update, and delete primitives; no automatic chat capture.
+- Explicit local profile storage and CLI management; no automatic chat capture.
 - Unit tests and GitHub Actions CI for Python 3.11–3.13.
 
 ## Not implemented yet
 
-- Multi-step task planner and tool-calling loop.
-- Windows UI automation.
-- File writes, moves, deletion, or application control.
+- Multi-step task planner with durable task state and recovery.
+- Windows UI automation and application control.
+- File writes, moves, deletion, or shell execution.
 - Full document parsers for PDF, DOCX, XLSX, and web pages.
-- Profile and memory management commands in the CLI.
-- Skill sandbox and signed skill packages.
-- Self-improvement data pipeline.
-- Atomic desktop updater.
+- Skill sandbox, signed skill packages, and dependency isolation.
+- Self-improvement data pipeline with reviewed training candidates.
+- Atomic desktop updater and release channel.
+- Graphical user interface.
 
 ## Current safety boundary
 
-The executor has no write operation and no shell execution. Active filesystem operations are list_dir and read_text, only under explicitly allowed roots. The conversational model cannot execute actions. Knowledge ingestion occurs only when explicitly invoked by the user; no folders are scanned automatically. Profile entries are written only through explicit API calls, not inferred from conversation.
+The model can propose only one read-only filesystem operation per user turn. The deterministic policy checks the tool, operation, and canonicalized target before execution. Unknown tools, paths outside the explicit read roots, and protected system locations are denied. No write, delete, arbitrary shell, or UI automation is available. Knowledge ingestion is an explicit command restricted to selected files inside Documents or Desktop. Profile entries are stored only through explicit profile commands and are never inferred from raw conversations.
