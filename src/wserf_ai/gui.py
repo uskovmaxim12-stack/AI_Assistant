@@ -162,7 +162,7 @@ class WserfApp:
         bubble.pack(anchor=anchor, padx=(80, 0) if mine else (0, 80))
         label_color = ERROR if is_error else TEXT
         tk.Label(bubble, text="Ты" if mine else "Wserf", bg=card_bg, fg=ACCENT if not mine else "#8ed9ce", font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        tk.Label(bubble, text=text, bg=card_bg, fg=label_color, font=("Segoe UI", 10), justify="left", wraplength=650, anchor="w").pack(anchor="w", pady=(4, 0))
+        tk.Label(bubble, text=text, bg=card_bg, fg=label_color, font=("Segoe UI", 10), justify="left", wraplength=max(280, min(650, self.canvas.winfo_width() - 170)), anchor="w").pack(anchor="w", pady=(4, 0))
         self.root.after(50, lambda: self.canvas.yview_moveto(1.0))
 
     def _send(self):
