@@ -1,0 +1,8 @@
+{
+  "id": "filesystem_reader",
+  "name": "Чтение файлов",
+  "version": "1.0.0",
+  "description": "Просмотр папок и чтение UTF-8 файлов в явно разрешённых каталогах.",
+  "capabilities": ["filesystem.list_dir", "filesystem.read_text"],
+  "entrypoint": "declarative"
+}
