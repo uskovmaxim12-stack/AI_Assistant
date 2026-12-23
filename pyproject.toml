@@ -13,6 +13,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 wserf = "wserf_ai.cli:main"
+wserf-gui = "wserf_ai.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
