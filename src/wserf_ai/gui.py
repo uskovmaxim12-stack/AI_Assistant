@@ -12,7 +12,7 @@ from .agent import AgentRuntime
 from .audit import AuditLog
 from .executor import ToolExecutor
 from .knowledge import KnowledgeStore
-from .ollama import OllamaClient, ModelConnectionError
+from .ollama import OllamaClient
 from .policy import SafetyController
 from .profile import ProfileStore
 from .tasks import TaskStore
