@@ -3,6 +3,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Owner = "uskovmaxim12-stack"
 $Repository = "AI_Assistant"
 $InstallRoot = Join-Path $env:LOCALAPPDATA "WserfAI"
