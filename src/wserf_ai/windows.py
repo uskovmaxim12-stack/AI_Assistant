@@ -16,7 +16,6 @@ class WindowsInspector:
             from ctypes import wintypes
 
             user32 = ctypes.WinDLL("user32", use_last_error=True)
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
             enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
             windows: list[dict[str, Any]] = []
 
