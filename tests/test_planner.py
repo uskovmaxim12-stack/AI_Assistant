@@ -21,3 +21,9 @@ def test_rejects_extra_fields():
 
 def test_plain_text_is_not_executed():
     assert parse_planner_output("delete all files").kind == "message"
+
+def test_parses_read_only_window_inspection():
+    raw = json.dumps({"type": "tool_call", "tool": "windows", "operation": "list_windows", "target": None})
+    result = parse_planner_output(raw)
+    assert result.kind == "tool_call"
+    assert result.tool_call.tool == "windows"
