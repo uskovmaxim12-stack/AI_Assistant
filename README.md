@@ -24,6 +24,7 @@ python -m pip install -e .
 ollama pull qwen2.5:3b-instruct
 wserf status
 wserf chat
+wserf-gui
 ```
 
 If PowerShell blocks virtual-environment activation, use the interpreter directly:
@@ -60,10 +61,10 @@ The filesystem executor is read-only. Document ingestion is separate from the ex
 1. **Base intelligence** — replaceable local language-model adapter; model weights are not the product identity.
 2. **Learning and knowledge** — explicit document ingestion and source-labelled retrieval, separate from skills.
 3. **Skills** — declarative packages with version and capability manifests.
-4. **Orchestrator** — planned multi-step execution with state tracking (in development).
-5. **PC agent** — narrow Windows adapters (in development).
+4. **Orchestrator** — single-step task execution with persistent state history; multi-step planning is in development.
+5. **PC agent** — read-only file and visible-window inspection; UI interaction is in development.
 6. **Safety Controller** — deterministic deny-by-default policy, independent of model output.
-7. **Personalization** — separate local profile and memory (in development).
+7. **Personalization** — explicit local profile memory is implemented; richer memory controls are in development.
 8. **Improvement pipeline** — reviewed, filtered candidates and staged evaluation (in development).
 
 ## Development
@@ -78,7 +79,7 @@ CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14
 
 ## Safety principles
 
-- The model never grants itself permissions. Its only available tool requests are read-only filesystem listing and text reading, each checked by the policy gate.
+- The model never grants itself permissions. Its available tool requests are read-only filesystem listing, text reading, and visible-window enumeration, each checked by the policy gate.
 - No arbitrary shell execution.
 - No write or delete operation in the current release.
 - Explicit read roots only; system paths are protected.
