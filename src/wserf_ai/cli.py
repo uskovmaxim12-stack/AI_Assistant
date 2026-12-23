@@ -8,6 +8,7 @@ from . import __version__
 from .agent import AgentRuntime
 from .audit import AuditLog
 from .executor import ToolExecutor
+from .feedback import FeedbackStore
 from .knowledge import KnowledgeStore
 from .models import ActionRequest
 from .ollama import ModelConnectionError, OllamaClient
@@ -28,6 +29,19 @@ def main() -> None:
     sub.add_parser("status", help="Show local runtime status")
     sub.add_parser("chat", help="Start a local model conversation")
     sub.add_parser("tasks", help="Show recent task history")
+    feedback_cmd = sub.add_parser("feedback", help="Manage opt-in improvement examples")
+    feedback_sub = feedback_cmd.add_subparsers(dest="feedback_action", required=True)
+    feedback_add = feedback_sub.add_parser("add")
+    feedback_add.add_argument("--prompt", required=True)
+    feedback_add.add_argument("--correction", required=True)
+    feedback_add.add_argument("--consent", action="store_true")
+    feedback_sub.add_parser("list")
+    feedback_approve = feedback_sub.add_parser("approve")
+    feedback_approve.add_argument("id")
+    feedback_reject = feedback_sub.add_parser("reject")
+    feedback_reject.add_argument("id")
+    feedback_sub.add_parser("export")
+
     skills_cmd = sub.add_parser("skills", help="Inspect declarative skills")
     skills_sub = skills_cmd.add_subparsers(dest="skills_action", required=True)
     skills_sub.add_parser("list")
@@ -67,6 +81,25 @@ def main() -> None:
             "arbitrary_shell": False,
             "safety": "deny-by-default",
         }, ensure_ascii=False, indent=2))
+        return
+
+    if args.command == "feedback":
+        store = FeedbackStore(data_dir / "feedback.sqlite3")
+        if args.feedback_action == "add":
+            item_id = store.add(args.prompt, args.correction, consent=args.consent)
+            print("Добавлен пример на проверку: " + item_id)
+        elif args.feedback_action == "approve":
+            store.review(args.id, approve=True)
+            print("Пример одобрен.")
+        elif args.feedback_action == "reject":
+            store.review(args.id, approve=False)
+            print("Пример отклонён.")
+        elif args.feedback_action == "export":
+            destination = data_dir / "staging" / "approved-feedback.jsonl"
+            count = store.export_approved(destination)
+            print(json.dumps({"exported": count, "path": str(destination)}, ensure_ascii=False))
+        else:
+            print(json.dumps(store.list_items(), ensure_ascii=False, indent=2))
         return
 
     if args.command == "skills":
