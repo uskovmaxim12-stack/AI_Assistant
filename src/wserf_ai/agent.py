@@ -74,7 +74,7 @@ class AgentRuntime:
                 if self.tasks is not None:
                     task_id = self.tasks.create(user_text)
                     self.tasks.transition(task_id, "planned")
-                    step_id = self.tasks.add_step(task_id, call.tool, call.operation, call.target)
+                    step_id = self.tasks.add_step(task_id, call.tool, call.operation, call.target or "")
                     self.tasks.transition(task_id, "running")
                 result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
                 if self.tasks is not None and task_id is not None and step_id is not None:
