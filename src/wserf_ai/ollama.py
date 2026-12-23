@@ -19,7 +19,7 @@ class OllamaClient:
         self._opener = build_opener(ProxyHandler({}))
 
     def chat(self, messages: list[dict[str, str]]) -> str:
-        payload = json.dumps({"model": self.model, "messages": messages, "stream": False}).encode("utf-8")
+        payload = json.dumps({"model": self.model, "messages": messages, "stream": False, "format": "json"}).encode("utf-8")
         request = Request(self.base_url + "/api/chat", data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
