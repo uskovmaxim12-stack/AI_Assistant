@@ -1,0 +1,8 @@
+{
+  "id": "filesystem_reader",
+  "name": "Filesystem Reader",
+  "version": "1.0.0",
+  "description": "Read-only listing and UTF-8 text inspection inside approved directories.",
+  "capabilities": ["filesystem.list_dir", "filesystem.read_text"],
+  "entrypoint": "declarative"
+}
