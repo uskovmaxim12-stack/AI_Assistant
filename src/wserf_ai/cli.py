@@ -13,6 +13,7 @@ from .models import ActionRequest
 from .ollama import ModelConnectionError, OllamaClient
 from .policy import SafetyController
 from .profile import ProfileStore
+from .skills import SkillRegistry, load_manifest
 from .tasks import TaskStore
 
 
@@ -27,6 +28,11 @@ def main() -> None:
     sub.add_parser("status", help="Show local runtime status")
     sub.add_parser("chat", help="Start a local model conversation")
     sub.add_parser("tasks", help="Show recent task history")
+    skills_cmd = sub.add_parser("skills", help="Inspect declarative skills")
+    skills_sub = skills_cmd.add_subparsers(dest="skills_action", required=True)
+    skills_sub.add_parser("list")
+    skills_validate = skills_sub.add_parser("validate")
+    skills_validate.add_argument("path")
     profile_cmd = sub.add_parser("profile", help="Manage explicitly saved local preferences")
     profile_sub = profile_cmd.add_subparsers(dest="profile_action", required=True)
     profile_sub.add_parser("show")
@@ -61,6 +67,13 @@ def main() -> None:
             "arbitrary_shell": False,
             "safety": "deny-by-default",
         }, ensure_ascii=False, indent=2))
+        return
+
+    if args.command == "skills":
+        if args.skills_action == "list":
+            print(json.dumps(SkillRegistry().list_builtin(), ensure_ascii=False, indent=2))
+        else:
+            print(json.dumps(load_manifest(args.path), ensure_ascii=False, indent=2))
         return
 
     if args.command == "tasks":
