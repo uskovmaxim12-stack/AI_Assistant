@@ -3,6 +3,8 @@
 ## Implemented in 0.1.0
 
 - Python package and CLI entry point.
+- Local-only Ollama adapter; non-loopback model endpoints are rejected.
+- Basic conversational runtime with bounded in-session context.
 - Deterministic deny-by-default policy gate.
 - Explicit read-only root allowlist (Documents and Desktop when present).
 - Protected Windows/system directory name checks.
@@ -14,12 +16,11 @@
 
 ## Not implemented yet
 
-- Language-model adapter and conversational UI.
-- Task planner / multi-step orchestrator.
+- Multi-step task planner and tool-calling loop.
 - Windows UI automation.
 - File writes, moves, deletion, or application control.
 - RAG ingestion and citation-grounded retrieval.
-- User profile and long-term memory UI.
+- Persistent user profile and long-term memory UI.
 - Skill sandbox and signed skill packages.
 - Self-improvement data pipeline.
 - Atomic desktop updater.
@@ -28,4 +29,4 @@ These are not represented as working features. Each will be added behind tests a
 
 ## Current safety boundary
 
-The executor has no write operation and no shell execution. Active filesystem operations are list_dir and read_text, only under explicitly allowed roots. The CLI currently uses Documents and Desktop folders when they exist. This is a conservative foundation, not yet a general-purpose desktop agent.
+The shipped executor has no write operation and no shell execution. Active filesystem operations are list_dir and read_text, only under explicitly allowed roots. The conversational model cannot execute actions. This is a conservative foundation, not yet a general-purpose desktop agent.
