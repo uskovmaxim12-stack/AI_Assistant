@@ -11,7 +11,7 @@
 - Explicit read-only root allowlist (Documents and Desktop when present).
 - Read-only directory listing (200-entry cap) and UTF-8 text reading (1 MB cap).
 - JSONL audit events for policy decisions and tool outcomes.
-- Declarative skill manifest validation; executable skills are rejected.
+- Packaged declarative skill registry and manifest validation; executable skills are rejected.
 - Explicit local document ingestion, chunking, SQLite storage, and source-labelled retrieval.
 - Explicit local profile storage and CLI/GUI management; no automatic chat capture.
 - One-command user-space installer and versioned updater with atomic active-version pointer and rollback.
