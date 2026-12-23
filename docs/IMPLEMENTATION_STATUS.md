@@ -6,7 +6,7 @@
 - Local-only Ollama adapter and interactive chat mode.
 - Strict JSON planner for a narrow set of read-only tool requests.
 - Persistent task state machine (created → planned → running → verifying → completed/failed) and task history.
-- Independent policy-gated execution for directory listing and UTF-8 text reads.
+- Independent policy-gated execution for directory listing, UTF-8 text reads, and visible-window enumeration on Windows.
 - Deterministic deny-by-default policy with canonicalized paths and protected system locations.
 - Explicit read-only root allowlist (Documents and Desktop when present).
 - Read-only directory listing (200-entry cap) and UTF-8 text reading (1 MB cap).
@@ -19,7 +19,7 @@
 ## Not implemented yet
 
 - Multi-step task planner with durable task state and recovery.
-- Windows UI automation and application control.
+- Windows UI interaction (clicking, typing, focus) and application control.
 - File writes, moves, deletion, or shell execution.
 - Full document parsers for PDF, DOCX, XLSX, and web pages.
 - Skill sandbox, signed skill packages, and dependency isolation.
