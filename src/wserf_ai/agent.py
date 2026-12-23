@@ -1,6 +1,7 @@
 """Local conversational runtime with optional RAG, profile, and read-only tools."""
+from pathlib import Path
 from .knowledge import KnowledgeStore
-from .models import ActionRequest
+from .models import ActionRequest, ToolResult
 from .ollama import OllamaClient, ModelConnectionError
 from .planner import encode_tool_result, parse_planner_output
 from .profile import ProfileStore
@@ -36,9 +37,24 @@ class AgentRuntime:
         self.profile = profile
         self.executor = executor
         self.tasks = tasks
+        self.allowed_roots = tuple(Path(root).resolve(strict=False) for root in (allowed_roots or []))
         self.messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         if allowed_roots:
             self.messages[0]["content"] += "\nРазрешённые корни для чтения: " + ", ".join(allowed_roots)
+
+    def _scope_allows(self, call, user_text: str) -> bool:
+        request_text = user_text.casefold()
+        if call.tool == "filesystem":
+            if not call.target:
+                return False
+            target = Path(call.target).resolve(strict=False)
+            if call.operation == "read_text":
+                return target.name.casefold() in request_text or str(target).casefold() in request_text
+            if call.operation == "list_dir":
+                return target in self.allowed_roots or target.name.casefold() in request_text
+        if call.tool == "windows" and call.operation == "list_windows":
+            return any(word in request_text for word in ("окн", "window", "прилож", "открыт", "desktop"))
+        return False
 
     def respond(self, user_text: str) -> str:
         if not user_text.strip():
@@ -76,7 +92,12 @@ class AgentRuntime:
                     self.tasks.transition(task_id, "planned")
                     step_id = self.tasks.add_step(task_id, call.tool, call.operation, call.target or "")
                     self.tasks.transition(task_id, "running")
-                result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
+                if self._scope_allows(call, user_text):
+                    result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
+                else:
+                    result = ToolResult(False, "Действие остановлено: целевой файл или область не были явно указаны в запросе пользователя.")
+                    if hasattr(self.executor, "audit"):
+                        self.executor.audit.write("request_scope_denied", tool=call.tool, operation=call.operation, target=call.target)
                 if self.tasks is not None and task_id is not None and step_id is not None:
                     self.tasks.finish_step(step_id, result.ok, {"message": result.message, "data": result.data})
                     self.tasks.transition(task_id, "verifying")
