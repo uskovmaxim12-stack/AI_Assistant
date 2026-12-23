@@ -93,7 +93,10 @@ class AgentRuntime:
                     step_id = self.tasks.add_step(task_id, call.tool, call.operation, call.target or "")
                     self.tasks.transition(task_id, "running")
                 if self._scope_allows(call, user_text):
-                    result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
+                    try:
+                        result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
+                    except Exception as exc:
+                        result = ToolResult(False, "Tool execution failed: " + type(exc).__name__ + ".")
                 else:
                     result = ToolResult(False, "Действие остановлено: целевой файл или область не были явно указаны в запросе пользователя.")
                     if hasattr(self.executor, "audit"):
