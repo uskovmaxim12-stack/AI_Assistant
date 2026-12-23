@@ -49,7 +49,8 @@ class WindowsInspector:
                 return len(windows) < 100
 
             callback = enum_callback(collect)
-            user32.EnumWindows(callback, 0)
+            if not user32.EnumWindows(callback, 0):
+                raise OSError(ctypes.get_last_error(), "EnumWindows failed")
             return ToolResult(True, "Visible top-level windows inspected.", {"windows": windows})
         except (OSError, AttributeError, TypeError) as exc:
             return ToolResult(False, "Windows inspection failed: " + type(exc).__name__ + ".")
