@@ -64,8 +64,11 @@ class KnowledgeStore:
             )
         return len(chunks)
 
-    def ingest_file(self, path: str | Path) -> int:
+    def ingest_file(self, path: str | Path, allowed_roots: list[str | Path]) -> int:
         file_path = Path(path).resolve(strict=True)
+        roots = [Path(root).resolve(strict=True) for root in allowed_roots]
+        if not any(file_path == root or root in file_path.parents for root in roots):
+            raise PermissionError("Knowledge source is outside the explicitly allowed roots.")
         if not file_path.is_file():
             raise ValueError("Knowledge source must be a regular file.")
         if file_path.stat().st_size > 5_000_000:
