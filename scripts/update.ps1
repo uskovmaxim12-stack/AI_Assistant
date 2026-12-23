@@ -12,6 +12,7 @@ $TempRoot = Join-Path $env:TEMP ("wserf-update-" + [guid]::NewGuid().ToString("N
 $CurrentFile = Join-Path $InstallRoot "current.txt"
 $PreviousVersion = $null
 $NewVersion = $null
+$CreatedVersion = $false
 
 try {
     New-Item -ItemType Directory -Force -Path $VersionsRoot, $TempRoot | Out-Null
@@ -43,6 +44,7 @@ try {
 
         if (Test-Path $FinalVersion) { Remove-Item -LiteralPath $FinalVersion -Recurse -Force }
         Move-Item -LiteralPath $Source.FullName -Destination $FinalVersion
+        $CreatedVersion = $true
         $Venv = Join-Path $FinalVersion ".venv"
 
         if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -63,6 +65,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Python source validation failed." }
         & $PythonExe -m wserf_ai.cli status
         if ($LASTEXITCODE -ne 0) { throw "Runtime smoke test failed." }
+        & $PythonExe -c "import tkinter; import wserf_ai.gui"
+        if ($LASTEXITCODE -ne 0) { throw "Desktop interface smoke test failed." }
 
     }
 
@@ -104,6 +108,9 @@ if not defined VERSION (
     Write-Host "Your local profile, knowledge base, and task history were not changed."
 }
 catch {
+    if ($CreatedVersion -and $NewVersion -and $PreviousVersion -ne $NewVersion -and (Test-Path $FinalVersion)) {
+        Remove-Item -LiteralPath $FinalVersion -Recurse -Force -ErrorAction SilentlyContinue
+    }
     if ($PreviousVersion) {
         $RollbackTemp = Join-Path $InstallRoot "current.rollback.tmp"
         [System.IO.File]::WriteAllText($RollbackTemp, $PreviousVersion, [System.Text.Encoding]::ASCII)
