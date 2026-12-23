@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 FORBIDDEN_KEY = re.compile(r"(password|passwd|secret|token|api[_-]?key|credential)", re.IGNORECASE)
+FORBIDDEN_VALUE_PATTERNS = (
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(r"\\b(?:sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b"),
+    re.compile(r"\\b(?:password|passphrase|api key|secret token)\\s*[:=]\\s*\\S+", re.IGNORECASE),
+)
 
 
 class ProfileStore:
@@ -35,6 +40,8 @@ class ProfileStore:
             raise ValueError("Credentials and secrets must never be stored in profile memory.")
         if not value or len(value) > 1000:
             raise ValueError("Profile value must contain 1–1000 characters.")
+        if any(pattern.search(value) for pattern in FORBIDDEN_VALUE_PATTERNS):
+            raise ValueError("The value looks like a credential or private key and cannot be saved.")
         now = datetime.now(timezone.utc).isoformat()
         with closing(self._connect()) as db:
             with db:
