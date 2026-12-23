@@ -4,6 +4,7 @@ from .models import ActionRequest
 from .ollama import OllamaClient, ModelConnectionError
 from .planner import encode_tool_result, parse_planner_output
 from .profile import ProfileStore
+from .tasks import TaskStore
 
 SYSTEM_PROMPT = """Ты — Wserf AI Assistant, локальный ИИ-ассистент пользователя.
 Отвечай по-русски, если пользователь не просит другой язык. Будь точным, не выдумывай
@@ -28,11 +29,13 @@ class AgentRuntime:
         profile: ProfileStore | None = None,
         executor=None,
         allowed_roots: list[str] | None = None,
+        tasks: TaskStore | None = None,
     ):
         self.client = client or OllamaClient()
         self.knowledge = knowledge
         self.profile = profile
         self.executor = executor
+        self.tasks = tasks
         self.messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         if allowed_roots:
             self.messages[0]["content"] += "\nРазрешённые корни для чтения: " + ", ".join(allowed_roots)
@@ -66,7 +69,18 @@ class AgentRuntime:
                 answer = "Выполнение инструментов в этой сессии отключено."
             else:
                 call = parsed.tool_call
+                task_id = None
+                step_id = None
+                if self.tasks is not None:
+                    task_id = self.tasks.create(user_text)
+                    self.tasks.transition(task_id, "planned")
+                    step_id = self.tasks.add_step(task_id, call.tool, call.operation, call.target)
+                    self.tasks.transition(task_id, "running")
                 result = self.executor.execute(ActionRequest(call.tool, call.operation, call.target))
+                if self.tasks is not None and task_id is not None and step_id is not None:
+                    self.tasks.finish_step(step_id, result.ok, {"message": result.message, "data": result.data})
+                    self.tasks.transition(task_id, "verifying")
+                    self.tasks.transition(task_id, "completed" if result.ok else "failed", None if result.ok else result.message)
                 self.messages.append({"role": "assistant", "content": raw})
                 self.messages.append({
                     "role": "user",
