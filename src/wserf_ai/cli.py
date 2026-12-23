@@ -86,7 +86,11 @@ def main() -> None:
     if args.command == "feedback":
         store = FeedbackStore(data_dir / "feedback.sqlite3")
         if args.feedback_action == "add":
-            item_id = store.add(args.prompt, args.correction, consent=args.consent)
+            try:
+                item_id = store.add(args.prompt, args.correction, consent=args.consent)
+            except (ValueError, PermissionError) as exc:
+                print("Пример не сохранён: " + str(exc))
+                raise SystemExit(2) from exc
             print("Добавлен пример на проверку: " + item_id)
         elif args.feedback_action == "approve":
             store.review(args.id, approve=True)
