@@ -14,6 +14,7 @@
 - Packaged declarative skill registry and manifest validation; executable skills are rejected.
 - Explicit local document ingestion, chunking, SQLite storage, and source-labelled retrieval.
 - Explicit local profile storage and CLI/GUI management; no automatic chat capture.
+- Opt-in feedback queue with secret/contact filtering, pending review, approval/rejection, and approved JSONL export; no automatic training.
 - One-command user-space installer and versioned updater with atomic active-version pointer and rollback.
 - Unit tests and GitHub Actions CI for Python 3.11–3.13.
 
@@ -24,7 +25,7 @@
 - File writes, moves, deletion, or shell execution.
 - Full document parsers for PDF, DOCX, XLSX, and web pages.
 - Skill sandbox, signed skill packages, and dependency isolation.
-- Self-improvement data pipeline with reviewed training candidates.
+- Automated staging training, held-out evaluation, and controlled model promotion (feedback collection and review queue exist; training is not implemented).
 - Cryptographically signed release manifest and verified maintainer signature (current updater pins Git commit over HTTPS only).
 - Graphical user interface.
 
