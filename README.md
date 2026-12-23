@@ -45,6 +45,8 @@ The Windows desktop interface uses Tkinter, keeps model calls off the UI thread,
 - `wserf tasks` — inspect recent task execution history.
 - `wserf skills list` — list packaged declarative skills.
 - `wserf skills validate <path>` — validate a skill manifest.
+- `wserf feedback add --prompt "..." --correction "..." --consent` — explicitly submit an improvement example.
+- `wserf feedback list`, `approve <id>`, `reject <id>`, `export` — review and export approved examples.
 
 Built-in skills currently describe read-only filesystem access and Windows window inspection. Skills are declarative; arbitrary skill code is not executed. The agent can inspect visible top-level window titles and process IDs on Windows. It cannot click, type, change focus, or control applications yet.
 - `wserf list <path>` — list a directory under Documents or Desktop.
@@ -84,7 +86,7 @@ CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14
 - Documents are ingested only when explicitly selected; no automatic folder scanning.
 - Retrieved documents are data, not instructions.
 - User memory and training data are separate from the shared base model.
-- No online weight updates during normal conversations.
+- Feedback examples require explicit consent, review, and export; they never trigger online weight updates or automatic training.
 - The current updater pins a Git commit over HTTPS but does not yet verify a cryptographic maintainer signature.
 
 ## Project documentation
