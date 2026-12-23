@@ -18,3 +18,15 @@ def test_rejects_unknown_capability():
     data["capabilities"] = ["filesystem.delete"]
     with pytest.raises(SkillValidationError):
         validate_manifest(data)
+
+def test_builtin_registry_loads_packaged_skills():
+    from wserf_ai.skills import SkillRegistry
+
+    skills = SkillRegistry().list_builtin()
+    assert {item["id"] for item in skills} == {"filesystem_reader", "windows_inspector"}
+
+def test_rejects_duplicate_capabilities():
+    data = manifest()
+    data["capabilities"] = ["filesystem.read_text", "filesystem.read_text"]
+    with pytest.raises(SkillValidationError):
+        validate_manifest(data)
