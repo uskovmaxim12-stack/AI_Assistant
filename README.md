@@ -6,7 +6,7 @@ Wserf AI Assistant is a local-first assistant for conversation, learning, knowle
 
 This repository now contains an executable Python package, a local Ollama chat adapter, a deterministic read-only filesystem executor, audit logging, declarative skill manifests, and a local document retrieval store.
 
-The current release is **not yet a full desktop agent**. It can perform one policy-gated read-only filesystem operation per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
+The current release is **not yet a full desktop agent**. It can perform one policy-gated read-only filesystem operation or enumerate visible Windows window titles per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
 
 ## Quick start (Windows)
 
@@ -43,6 +43,8 @@ The default model can be changed with the WSERF_MODEL environment variable. The 
 - `wserf profile set <key> <value>` — explicitly save a local preference.
 - `wserf profile show` / `wserf profile delete <key>` — inspect or remove saved preferences.
 - `wserf tasks` — inspect recent task execution history.
+
+The agent can inspect visible top-level window titles and process IDs on Windows. It cannot click, type, change focus, or control applications yet.
 - `wserf list <path>` — list a directory under Documents or Desktop.
 - `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
 
