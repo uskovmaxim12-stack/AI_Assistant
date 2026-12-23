@@ -12,8 +12,7 @@ The current release is **not yet a full desktop agent**. It can perform one poli
 
 Requirements:
 - Python 3.11 or newer.
-- Ollama installed and running locally.
-- A local chat model downloaded in Ollama.
+- Ollama installed locally for chat and model-backed features.
 
 For a one-command user-level installation, open PowerShell:
 
@@ -28,13 +27,6 @@ ollama pull qwen2.5:3b-instruct
 ```
 
 For development from a local repository checkout, use the editable installation instructions below.
-
-If PowerShell blocks virtual-environment activation, use the interpreter directly:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe -m wserf_ai.cli status
-```
 
 The default model can be changed with the WSERF_MODEL environment variable. The Ollama endpoint is restricted to loopback addresses; remote model servers are rejected by design.
 
@@ -72,6 +64,8 @@ The filesystem executor is read-only. Document ingestion is separate from the ex
 ## Development
 
 ```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
 ruff check --select E4,E7,E9,F src tests
 pytest
