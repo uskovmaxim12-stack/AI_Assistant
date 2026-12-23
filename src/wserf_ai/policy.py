@@ -24,6 +24,10 @@ class SafetyController:
         self.allowed_operations = frozenset(allowed_operations)
 
     def evaluate(self, request: ActionRequest) -> PolicyDecision:
+        if request.tool == "windows":
+            if request.operation == "list_windows" and request.target is None:
+                return PolicyDecision(Decision.ALLOW, "Read-only visible-window enumeration is allowlisted.", RiskLevel.READ_ONLY)
+            return self._deny("Unknown or invalid Windows inspection operation.")
         if request.tool != "filesystem":
             return self._deny("Unknown tool: deny by default.")
         if request.operation not in self.allowed_operations:
