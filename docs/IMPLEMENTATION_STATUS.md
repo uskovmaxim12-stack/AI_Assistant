@@ -5,6 +5,7 @@
 - Python package and CLI entry point.
 - Local-only Ollama adapter and interactive chat mode.
 - Strict JSON planner for a narrow set of read-only tool requests.
+- Persistent task state machine (created → planned → running → verifying → completed/failed) and task history.
 - Independent policy-gated execution for directory listing and UTF-8 text reads.
 - Deterministic deny-by-default policy with canonicalized paths and protected system locations.
 - Explicit read-only root allowlist (Documents and Desktop when present).
