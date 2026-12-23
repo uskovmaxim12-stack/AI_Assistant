@@ -12,6 +12,7 @@ from .knowledge import KnowledgeStore
 from .models import ActionRequest
 from .ollama import ModelConnectionError, OllamaClient
 from .policy import SafetyController
+from .profile import ProfileStore
 
 
 def _default_roots() -> list[str]:
@@ -24,6 +25,14 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="Show local runtime status")
     sub.add_parser("chat", help="Start a local model conversation")
+    profile_cmd = sub.add_parser("profile", help="Manage explicitly saved local preferences")
+    profile_sub = profile_cmd.add_subparsers(dest="profile_action", required=True)
+    profile_sub.add_parser("show")
+    profile_set = profile_sub.add_parser("set")
+    profile_set.add_argument("key")
+    profile_set.add_argument("value")
+    profile_delete = profile_sub.add_parser("delete")
+    profile_delete.add_argument("key")
     ingest = sub.add_parser("ingest", help="Index a selected UTF-8 document from Documents or Desktop")
     ingest.add_argument("path")
     listing = sub.add_parser("list", help="List a directory inside an allowed read root")
@@ -52,6 +61,17 @@ def main() -> None:
         }, ensure_ascii=False, indent=2))
         return
 
+    if args.command == "profile":
+        store = ProfileStore(data_dir / "profile.sqlite3")
+        if args.profile_action == "set":
+            store.set(args.key, args.value)
+            print("Предпочтение сохранено локально.")
+        elif args.profile_action == "delete":
+            print("Удалено." if store.delete(args.key) else "Такого ключа нет.")
+        else:
+            print(json.dumps(store.get_all(), ensure_ascii=False, indent=2))
+        return
+
     if args.command == "ingest":
         try:
             count = KnowledgeStore(data_dir / "knowledge.sqlite3").ingest_file(args.path, roots)
@@ -62,7 +82,7 @@ def main() -> None:
         return
 
     if args.command == "chat":
-        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"))
+        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"), profile=ProfileStore(data_dir / "profile.sqlite3"))
         print("Wserf AI Assistant · локальный режим")
         print("Команда выхода: /exit")
         while True:
