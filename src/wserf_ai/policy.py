@@ -7,7 +7,7 @@ from .models import ActionRequest, Decision, PolicyDecision, RiskLevel
 PROTECTED_NAMES = {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "system volume information"}
 
 def _canonical(path: str) -> Path:
-    return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(path))))
+    return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(path)))).resolve(strict=False)
 
 def _within(path: Path, root: Path) -> bool:
     try:
