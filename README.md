@@ -69,7 +69,7 @@ ruff check --select E4,E7,E9,F src tests
 pytest
 ```
 
-CI runs static correctness checks and tests on Python 3.11, 3.12, and 3.13.
+CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14.
 
 ## Safety principles
 
