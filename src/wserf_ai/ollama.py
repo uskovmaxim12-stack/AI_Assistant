@@ -3,6 +3,7 @@ import json
 import os
 from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 class ModelConnectionError(RuntimeError):
     pass
@@ -11,8 +12,9 @@ class OllamaClient:
     def __init__(self, base_url: str | None = None, model: str | None = None, timeout: int = 120):
         self.base_url = (base_url or os.environ.get("WSERF_OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
         self.model = model or os.environ.get("WSERF_MODEL", "qwen2.5:3b-instruct")
-        if not self.base_url.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]")):
-            raise ValueError("Only a loopback Ollama endpoint is permitted.")
+        parsed = urlsplit(self.base_url)
+        if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password:
+            raise ValueError("Only an unauthenticated loopback HTTP Ollama endpoint is permitted.")
         self.timeout = timeout
 
     def chat(self, messages: list[dict[str, str]]) -> str:
