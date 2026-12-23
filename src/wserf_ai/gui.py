@@ -176,7 +176,7 @@ class WserfApp:
     def _respond_worker(self, text: str):
         try:
             self.events.put(("answer", self.runtime.respond(text)))
-        except ModelConnectionError as exc:
+        except Exception as exc:
             self.events.put(("error", str(exc)))
 
     def _check_model(self):
@@ -257,8 +257,8 @@ class WserfApp:
             if not entries:
                 messagebox.showinfo("Память", "Пока нет сохранённых предпочтений.")
                 return
-            listing = "\\n".join(f"{item['key']}: {item['value']}" for item in entries)
-            key = simpledialog.askstring("Память", "Сохранённые данные:\\n" + listing + "\\n\\nВведи ключ, который нужно удалить, или оставь пустым:", parent=self.root)
+            listing = "\n".join(f"{item['key']}: {item['value']}" for item in entries)
+            key = simpledialog.askstring("Память", "Сохранённые данные:\n" + listing + "\n\nВведи ключ, который нужно удалить, или оставь пустым:", parent=self.root)
             if key:
                 self.profile.delete(key)
 
@@ -268,7 +268,7 @@ class WserfApp:
             messagebox.showinfo("История задач", "Пока нет выполненных задач.")
             return
         lines = [f"{item['state'].upper()} · {item['goal']}" for item in entries]
-        messagebox.showinfo("История задач", "\\n\\n".join(lines))
+        messagebox.showinfo("История задач", "\n\n".join(lines))
 
 
 def main():
