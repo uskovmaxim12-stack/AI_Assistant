@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- Python package and CLI entry point.
+- Python package, CLI, and native Tkinter desktop interface.
 - Local-only Ollama adapter and interactive chat mode.
 - Strict JSON planner for a narrow set of read-only tool requests.
 - Persistent task state machine (created → planned → running → verifying → completed/failed) and task history.
@@ -13,7 +13,8 @@
 - JSONL audit events for policy decisions and tool outcomes.
 - Declarative skill manifest validation; executable skills are rejected.
 - Explicit local document ingestion, chunking, SQLite storage, and source-labelled retrieval.
-- Explicit local profile storage and CLI management; no automatic chat capture.
+- Explicit local profile storage and CLI/GUI management; no automatic chat capture.
+- One-command user-space installer and versioned updater with atomic active-version pointer and rollback.
 - Unit tests and GitHub Actions CI for Python 3.11–3.13.
 
 ## Not implemented yet
@@ -24,9 +25,9 @@
 - Full document parsers for PDF, DOCX, XLSX, and web pages.
 - Skill sandbox, signed skill packages, and dependency isolation.
 - Self-improvement data pipeline with reviewed training candidates.
-- Atomic desktop updater and release channel.
+- Cryptographically signed release manifest and verified maintainer signature (current updater pins Git commit over HTTPS only).
 - Graphical user interface.
 
 ## Current safety boundary
 
-The model can propose only one read-only filesystem operation per user turn. The deterministic policy checks the tool, operation, and canonicalized target before execution. Unknown tools, paths outside the explicit read roots, and protected system locations are denied. No write, delete, arbitrary shell, or UI automation is available. Knowledge ingestion is an explicit command restricted to selected files inside Documents or Desktop. Profile entries are stored only through explicit profile commands and are never inferred from raw conversations.
+The model can propose one read-only filesystem operation or visible-window enumeration per user turn. The deterministic policy checks the tool, operation, and canonicalized target before execution. Unknown tools, paths outside the explicit read roots, and protected system locations are denied. No write, delete, arbitrary shell, or UI automation is available. Knowledge ingestion is an explicit command restricted to selected files inside Documents or Desktop. Profile entries are stored only through explicit profile commands and are never inferred from raw conversations.
