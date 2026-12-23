@@ -25,7 +25,7 @@ class ToolExecutor:
             if request.operation == "list_dir":
                 if not target.is_dir():
                     return ToolResult(False, "Target is not a directory.")
-                entries = [{"name": p.name, "type": "directory" if p.is_dir() else "file"} for p in sorted(target.iterdir(), key=lambda p: p.name.casefold())[:200]]
+                entries = [{"name": p.name[:180], "type": "directory" if p.is_dir() else "file"} for p in sorted(target.iterdir(), key=lambda p: p.name.casefold())[:100]]
                 result = ToolResult(True, "Directory listed.", {"entries": entries})
             elif request.operation == "read_text":
                 if not target.is_file():
