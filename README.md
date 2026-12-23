@@ -42,6 +42,7 @@ The default model can be changed with the WSERF_MODEL environment variable. The 
 - `wserf ingest <path>` — explicitly add a UTF-8 document from Documents or Desktop to the local knowledge base.
 - `wserf profile set <key> <value>` — explicitly save a local preference.
 - `wserf profile show` / `wserf profile delete <key>` — inspect or remove saved preferences.
+- `wserf tasks` — inspect recent task execution history.
 - `wserf list <path>` — list a directory under Documents or Desktop.
 - `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
 
