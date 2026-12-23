@@ -1,6 +1,7 @@
 """Explicit local document ingestion and citation-preserving retrieval."""
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import sqlite3
 from pathlib import Path
@@ -33,19 +34,20 @@ class KnowledgeStore:
     def __init__(self, database: str | Path):
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS chunks (
-                    id INTEGER PRIMARY KEY,
-                    source TEXT NOT NULL,
-                    source_hash TEXT NOT NULL,
-                    chunk_index INTEGER NOT NULL,
-                    content TEXT NOT NULL,
-                    UNIQUE(source_hash, chunk_index)
-                )
-            """)
-            db.execute("CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source)")
-
+        with closing(self._connect()) as db:
+    with db:
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS chunks (
+                        id INTEGER PRIMARY KEY,
+                        source TEXT NOT NULL,
+                        source_hash TEXT NOT NULL,
+                        chunk_index INTEGER NOT NULL,
+                        content TEXT NOT NULL,
+                        UNIQUE(source_hash, chunk_index)
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source)")
+    
     def _connect(self):
         return sqlite3.connect(self.database)
 
@@ -56,14 +58,15 @@ class KnowledgeStore:
         if not chunks:
             return 0
         source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        with self._connect() as db:
-            db.execute("DELETE FROM chunks WHERE source_hash = ?", (source_hash,))
-            db.executemany(
-                "INSERT OR REPLACE INTO chunks(source, source_hash, chunk_index, content) VALUES (?, ?, ?, ?)",
-                [(source, source_hash, i, chunk) for i, chunk in enumerate(chunks)],
-            )
-        return len(chunks)
-
+        with closing(self._connect()) as db:
+    with db:
+                db.execute("DELETE FROM chunks WHERE source_hash = ?", (source_hash,))
+                db.executemany(
+                    "INSERT OR REPLACE INTO chunks(source, source_hash, chunk_index, content) VALUES (?, ?, ?, ?)",
+                    [(source, source_hash, i, chunk) for i, chunk in enumerate(chunks)],
+                )
+            return len(chunks)
+    
     def ingest_file(self, path: str | Path, allowed_roots: list[str | Path]) -> int:
         file_path = Path(path).resolve(strict=True)
         roots = [Path(root).resolve(strict=True) for root in allowed_roots]
@@ -81,16 +84,17 @@ class KnowledgeStore:
         if not terms:
             return []
         limit = max(1, min(int(limit), 10))
-        with self._connect() as db:
-            rows = db.execute("SELECT id, source, chunk_index, content FROM chunks").fetchall()
-        ranked = []
-        for row_id, source, chunk_index, content in rows:
-            haystack = content.casefold()
-            score = sum(haystack.count(term) for term in terms)
-            if score:
-                ranked.append((score, row_id, source, chunk_index, content))
-        ranked.sort(key=lambda item: (-item[0], item[2], item[3]))
-        return [
-            {"id": row_id, "source": source, "chunk": chunk_index, "content": content, "score": score}
-            for score, row_id, source, chunk_index, content in ranked[:limit]
-        ]
+        with closing(self._connect()) as db:
+    with db:
+                rows = db.execute("SELECT id, source, chunk_index, content FROM chunks").fetchall()
+            ranked = []
+            for row_id, source, chunk_index, content in rows:
+                haystack = content.casefold()
+                score = sum(haystack.count(term) for term in terms)
+                if score:
+                    ranked.append((score, row_id, source, chunk_index, content))
+            ranked.sort(key=lambda item: (-item[0], item[2], item[3]))
+            return [
+                {"id": row_id, "source": source, "chunk": chunk_index, "content": content, "score": score}
+                for score, row_id, source, chunk_index, content in ranked[:limit]
+            ]
