@@ -17,3 +17,8 @@ def test_profile_delete(tmp_path):
     profile.set("tone", "concise")
     assert profile.delete("tone")
     assert not profile.get_all()
+
+def test_profile_rejects_common_token_values(tmp_path):
+    profile = ProfileStore(tmp_path / "profile.sqlite3")
+    with pytest.raises(ValueError):
+        profile.set("integration", "ghp_abcdefghijklmnopqrstuvwxyz123456")
