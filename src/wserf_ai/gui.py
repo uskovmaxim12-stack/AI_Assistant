@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import os
 import queue
+import subprocess
+import tempfile
 import threading
+from urllib.request import Request, urlopen
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -95,6 +98,7 @@ class WserfApp:
             ("▤   Добавить знания", self._ingest),
             ("◉   Память", self._manage_profile),
             ("◷   История задач", self._show_tasks),
+            ("↻   Обновить приложение", self._update_app),
         ]:
             ttk.Button(sidebar, text=label, command=command, style="Wserf.TButton").pack(fill="x", padx=12, pady=4)
 
@@ -261,6 +265,31 @@ class WserfApp:
             key = simpledialog.askstring("Память", "Сохранённые данные:\n" + listing + "\n\nВведи ключ, который нужно удалить, или оставь пустым:", parent=self.root)
             if key:
                 self.profile.delete(key)
+
+    def _update_app(self):
+        if self.busy:
+            return
+        if not messagebox.askyesno("Обновление", "Скачать последнюю версию Wserf AI Assistant? Приложение закроется и запустит обновление.", parent=self.root):
+            return
+        if os.name != "nt":
+            messagebox.showerror("Обновление", "Автоматическое обновление сейчас поддерживается только на Windows.")
+            return
+        url = "https://raw.githubusercontent.com/uskovmaxim12-stack/AI_Assistant/main/scripts/bootstrap.ps1"
+        try:
+            request = Request(url, headers={"User-Agent": "Wserf-AI-Updater"})
+            with urlopen(request, timeout=20) as response:
+                script = response.read()
+            if b"$ErrorActionPreference" not in script or len(script) > 100_000:
+                raise ValueError("Downloaded updater did not pass basic validation.")
+            script_path = Path(tempfile.gettempdir()) / "wserf-ai-bootstrap.ps1"
+            script_path.write_bytes(script)
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+            )
+            self.root.destroy()
+        except Exception as exc:
+            messagebox.showerror("Обновление", "Не удалось запустить обновление: " + str(exc), parent=self.root)
 
     def _show_tasks(self):
         entries = self.tasks.recent(15)
