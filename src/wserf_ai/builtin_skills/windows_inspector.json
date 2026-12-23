@@ -1,0 +1,8 @@
+{
+  "id": "windows_inspector",
+  "name": "Обзор окон Windows",
+  "version": "1.0.0",
+  "description": "Получение заголовков видимых окон и PID без управления ими.",
+  "capabilities": ["windows.list_windows"],
+  "entrypoint": "declarative"
+}
