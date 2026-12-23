@@ -35,9 +35,14 @@ If PowerShell blocks virtual-environment activation, use the interpreter directl
 
 The default model can be changed with the WSERF_MODEL environment variable. The Ollama endpoint is restricted to loopback addresses; remote model servers are rejected by design.
 
+## Desktop interface
+
+The Windows desktop interface uses Tkinter, keeps model calls off the UI thread, and provides chat, explicit document ingestion, local profile management, and task history. It uses the same policy-gated runtime as the CLI.
+
 ## Commands
 
 - `wserf status` — runtime and local model availability.
+- `wserf-gui` — launch the native dark desktop interface.
 - `wserf chat` — interactive local conversation with profile and retrieved knowledge.
 - `wserf ingest <path>` — explicitly add a UTF-8 document from Documents or Desktop to the local knowledge base.
 - `wserf profile set <key> <value>` — explicitly save a local preference.
