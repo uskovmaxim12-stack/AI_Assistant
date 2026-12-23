@@ -10,8 +10,8 @@ from pathlib import Path
 FORBIDDEN_KEY = re.compile(r"(password|passwd|secret|token|api[_-]?key|credential)", re.IGNORECASE)
 FORBIDDEN_VALUE_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.IGNORECASE),
-    re.compile(r"\\b(?:sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b"),
-    re.compile(r"\\b(?:password|passphrase|api key|secret token)\\s*[:=]\\s*\\S+", re.IGNORECASE),
+    re.compile(r"\b(?:sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b"),
+    re.compile(r"\b(?:password|passphrase|api key|secret token)\s*[:=]\s*\S+", re.IGNORECASE),
 )
 
 
