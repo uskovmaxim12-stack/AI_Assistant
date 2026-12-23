@@ -102,7 +102,17 @@ class TaskStore:
 
     def finish_step(self, step_id: int, ok: bool, result: dict) -> None:
         state = "succeeded" if ok else "failed"
-        payload = json.dumps(result, ensure_ascii=False, default=str)[:16000]
+        safe_result = dict(result)
+        data = safe_result.get("data")
+        if isinstance(data, dict):
+            data = dict(data)
+            for key, value in data.items():
+                if isinstance(value, str) and len(value) > 12000:
+                    data[key] = value[:12000] + "\\n[Truncated in task history.]"
+            safe_result["data"] = data
+        payload = json.dumps(safe_result, ensure_ascii=False, default=str)
+        if len(payload) > 16000:
+            payload = json.dumps({"truncated": True, "message": str(safe_result.get("message", ""))[:1000]}, ensure_ascii=False)
         with closing(self._connect()) as db:
             with db:
                 cursor = db.execute(
