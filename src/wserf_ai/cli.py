@@ -52,8 +52,17 @@ def main() -> None:
         }, ensure_ascii=False, indent=2))
         return
 
+    if args.command == "ingest":
+        try:
+            count = KnowledgeStore(data_dir / "knowledge.sqlite3").ingest_file(args.path, roots)
+        except (OSError, UnicodeError, ValueError, PermissionError) as exc:
+            print("Не удалось добавить документ: " + str(exc))
+            raise SystemExit(2) from exc
+        print(f"Добавлено фрагментов: {count}")
+        return
+
     if args.command == "chat":
-        runtime = AgentRuntime()
+        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"))
         print("Wserf AI Assistant · локальный режим")
         print("Команда выхода: /exit")
         while True:
