@@ -35,7 +35,7 @@ try {
         Write-Host "Downloading immutable commit $NewVersion ..."
         $ZipPath = Join-Path $TempRoot "source.zip"
         $ExtractPath = Join-Path $TempRoot "extract"
-        Invoke-WebRequest -Uri "https://api.github.com/repos/$Owner/$Repository/zipball/$NewVersion" -Headers $Headers -OutFile $ZipPath
+        Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$Owner/$Repository/zipball/$NewVersion" -Headers $Headers -OutFile $ZipPath
         Expand-Archive -LiteralPath $ZipPath -DestinationPath $ExtractPath -Force
         $Source = Get-ChildItem -LiteralPath $ExtractPath -Directory | Select-Object -First 1
         if (-not $Source -or -not (Test-Path (Join-Path $Source.FullName "pyproject.toml")) -or -not (Test-Path (Join-Path $Source.FullName "src\wserf_ai"))) {
@@ -57,6 +57,8 @@ try {
         }
 
         $PythonExe = Join-Path $Venv "Scripts\python.exe"
+        $PythonVersionOk = & $PythonExe -c "import sys; print(sys.version_info >= (3, 11))"
+        if ($LASTEXITCODE -ne 0 -or $PythonVersionOk.Trim() -ne "True") { throw "Python 3.11 or newer is required." }
         & $PythonExe -m pip install --upgrade pip
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare pip." }
         & $PythonExe -m pip install --no-deps $FinalVersion
