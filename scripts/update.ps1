@@ -41,9 +41,9 @@ try {
             throw "Downloaded archive does not contain a valid Wserf project."
         }
 
-        $Stage = Join-Path $TempRoot "stage"
-        Move-Item -LiteralPath $Source.FullName -Destination $Stage
-        $Venv = Join-Path $Stage ".venv"
+        if (Test-Path $FinalVersion) { Remove-Item -LiteralPath $FinalVersion -Recurse -Force }
+        Move-Item -LiteralPath $Source.FullName -Destination $FinalVersion
+        $Venv = Join-Path $FinalVersion ".venv"
 
         if (Get-Command py -ErrorAction SilentlyContinue) {
             & py -3 -m venv $Venv
@@ -57,15 +57,13 @@ try {
         $PythonExe = Join-Path $Venv "Scripts\python.exe"
         & $PythonExe -m pip install --upgrade pip
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare pip." }
-        & $PythonExe -m pip install --no-deps $Stage
+        & $PythonExe -m pip install --no-deps $FinalVersion
         if ($LASTEXITCODE -ne 0) { throw "Could not install Wserf AI Assistant." }
-        & $PythonExe -m compileall -q (Join-Path $Stage "src")
+        & $PythonExe -m compileall -q (Join-Path $FinalVersion "src")
         if ($LASTEXITCODE -ne 0) { throw "Python source validation failed." }
         & $PythonExe -m wserf_ai.cli status
         if ($LASTEXITCODE -ne 0) { throw "Runtime smoke test failed." }
 
-        if (Test-Path $FinalVersion) { Remove-Item -LiteralPath $FinalVersion -Recurse -Force }
-        Move-Item -LiteralPath $Stage -Destination $FinalVersion
     }
 
     $Launcher = Join-Path $InstallRoot "WserfAI.cmd"
