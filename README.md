@@ -1,38 +1,83 @@
 # Wserf AI Assistant
 
-Wserf AI Assistant — самостоятельный локальный ИИ-ассистент для общения, обучения и безопасного выполнения задач на Windows.
+Wserf AI Assistant is a local-first assistant for conversation, learning, knowledge retrieval, and carefully controlled desktop work.
 
-Репозиторий очищен от прежней реализации. Новая система строится как полноценный продукт с проверяемыми возможностями, а не как демонстрационный интерфейс.
+## Current release: 0.1.0 foundation
 
-## Основные направления
+This repository now contains an executable Python package, a local Ollama chat adapter, a deterministic read-only filesystem executor, audit logging, declarative skill manifests, and a local document retrieval store.
 
-1. **Общение и знания** — диалог, школьная программа, учебные и пользовательские материалы.
-2. **Навыки** — программирование, работа с файлами и приложениями, управление ПК и другие подключаемые компетенции.
-3. **Агентное выполнение** — планирование многошаговых задач, работа с инструментами, проверка результата и восстановление после ошибок.
-4. **Персонализация** — отдельный профиль и память пользователя; персональные данные не смешиваются с общей базовой моделью.
-5. **Постоянное улучшение** — сбор только разрешённых сигналов качества, подготовка кандидатов для обучения, тестирование и контролируемое обновление.
+The current release is **not yet a full desktop agent**. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
 
-## Архитектурный принцип
+## Quick start (Windows)
 
-Языковая модель предлагает решения, но не предоставляет себе полномочия. Все действия проходят через независимый детерминированный Safety Controller и ограниченный исполнитель инструментов.
+Requirements:
+- Python 3.11 or newer.
+- Ollama installed and running locally.
+- A local chat model downloaded in Ollama.
 
-## Принципы проекта
+From the repository folder, open PowerShell:
 
-- Локальная работа в приоритете; внешние сервисы не должны быть обязательной зависимостью.
-- Разделение базовой модели, знаний, навыков, памяти и оркестратора.
-- Запрет по умолчанию для неизвестных действий.
-- Предварительный просмотр изменений, подтверждение рискованных операций, журналирование и откат.
-- Никакого обучения на сырых диалогах без отдельного разрешения и фильтрации.
-- Никаких обновлений весов или политик безопасности прямо во время выполнения задач.
-- Каждая возможность подтверждается автоматическими тестами и измеримыми критериями.
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+ollama pull qwen2.5:3b-instruct
+wserf status
+wserf chat
+```
 
-## Документы
+If PowerShell blocks virtual-environment activation, use the interpreter directly:
 
-- [Архитектура](docs/ARCHITECTURE.md)
-- [Модель безопасности](docs/SAFETY.md)
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m wserf_ai.cli status
+```
 
-## Статус
+The default model can be changed with the WSERF_MODEL environment variable. The Ollama endpoint is restricted to loopback addresses; remote model servers are rejected by design.
 
-**Этап:** проектирование и создание новой основы.
+## Commands
 
-До объявления функции готовой должны существовать реализация, тесты, критерии приёмки и описание ограничений. Наличие интерфейса само по себе не считается готовностью.
+- `wserf status` — runtime and local model availability.
+- `wserf chat` — interactive local conversation.
+- `wserf list <path>` — list a directory under Documents or Desktop.
+- `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
+
+The filesystem executor is read-only. Unknown tools, operations, and paths are denied. Reads are capped at 200 directory entries and 1 MB per text file. Audit events are written to `%USERPROFILE%\.wserf-ai\audit.jsonl`.
+
+## Architecture
+
+1. **Base intelligence** — replaceable local language-model adapter; model weights are not the product identity.
+2. **Learning and knowledge** — explicit document ingestion and source-labelled retrieval, separate from skills.
+3. **Skills** — declarative packages with version and capability manifests.
+4. **Orchestrator** — planned multi-step execution with state tracking (in development).
+5. **PC agent** — narrow Windows adapters (in development).
+6. **Safety Controller** — deterministic deny-by-default policy, independent of model output.
+7. **Personalization** — separate local profile and memory (in development).
+8. **Improvement pipeline** — reviewed, filtered candidates and staged evaluation (in development).
+
+## Development
+
+```powershell
+python -m pip install -e ".[dev]"
+ruff check --select E4,E7,E9,F src tests
+pytest
+```
+
+CI runs static correctness checks and tests on Python 3.11, 3.12, and 3.13.
+
+## Safety principles
+
+- The model never grants itself permissions.
+- No arbitrary shell execution.
+- No write or delete operation in the current release.
+- Explicit read roots only; system paths are protected.
+- Documents are ingested only when explicitly selected; no automatic folder scanning.
+- Retrieved documents are data, not instructions.
+- User memory and training data are separate from the shared base model.
+- No online weight updates during normal conversations.
+
+## Project documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Safety model](docs/SAFETY.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
