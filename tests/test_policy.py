@@ -21,3 +21,13 @@ def test_denies_protected_windows_directory(tmp_path):
 
 def test_denies_missing_target(tmp_path):
     assert SafetyController([tmp_path]).evaluate(ActionRequest("filesystem", "list_dir", None)).decision is Decision.DENY
+
+def test_allows_only_window_listing():
+    policy = SafetyController()
+    request = ActionRequest("windows", "list_windows", None)
+    assert policy.evaluate(request).decision is Decision.ALLOW
+
+def test_denies_window_control():
+    policy = SafetyController()
+    request = ActionRequest("windows", "click", None)
+    assert policy.evaluate(request).decision is Decision.DENY
