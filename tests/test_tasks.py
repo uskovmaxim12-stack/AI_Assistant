@@ -1,3 +1,5 @@
+import json
+import sqlite3
 import pytest
 from wserf_ai.tasks import TaskStore
 
@@ -23,3 +25,15 @@ def test_steps_only_added_after_planning(tmp_path):
     task_id = store.create("Task")
     with pytest.raises(ValueError):
         store.add_step(task_id, "filesystem", "list_dir", "C:/Documents")
+
+def test_task_result_is_bounded_valid_json(tmp_path):
+    database = tmp_path / "tasks.sqlite3"
+    store = TaskStore(database)
+    task_id = store.create("Read large file")
+    store.transition(task_id, "planned")
+    step_id = store.add_step(task_id, "filesystem", "read_text", "large.txt")
+    store.finish_step(step_id, True, {"message": "read", "data": {"content": "x" * 20000}})
+    with sqlite3.connect(database) as db:
+        raw = db.execute("SELECT result_json FROM task_steps WHERE id = ?", (step_id,)).fetchone()[0]
+    saved = json.loads(raw)
+    assert len(saved["data"]["content"]) < 13000
