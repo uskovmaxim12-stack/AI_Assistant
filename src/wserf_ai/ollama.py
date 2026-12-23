@@ -2,7 +2,7 @@
 import json
 import os
 from urllib.error import URLError, HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, ProxyHandler
 from urllib.parse import urlsplit
 
 class ModelConnectionError(RuntimeError):
@@ -16,12 +16,13 @@ class OllamaClient:
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password:
             raise ValueError("Only an unauthenticated loopback HTTP Ollama endpoint is permitted.")
         self.timeout = timeout
+        self._opener = build_opener(ProxyHandler({}))
 
     def chat(self, messages: list[dict[str, str]]) -> str:
         payload = json.dumps({"model": self.model, "messages": messages, "stream": False}).encode("utf-8")
         request = Request(self.base_url + "/api/chat", data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urlopen(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (URLError, HTTPError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             raise ModelConnectionError("Cannot reach local Ollama or parse its response.") from exc
@@ -36,7 +37,7 @@ class OllamaClient:
     def is_available(self) -> bool:
         request = Request(self.base_url + "/api/tags", method="GET")
         try:
-            with urlopen(request, timeout=5) as response:
+            with self._opener.open(request, timeout=5) as response:
                 return response.status == 200
         except (URLError, HTTPError, TimeoutError, OSError):
             return False
