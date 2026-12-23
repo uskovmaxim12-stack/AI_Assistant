@@ -1,17 +1,15 @@
 # Implementation status
 
-## Implemented in 0.1.0
+## Implemented
 
 - Python package and CLI entry point.
-- Local-only Ollama adapter; non-loopback model endpoints are rejected.
-- Basic conversational runtime with bounded in-session context.
-- Deterministic deny-by-default policy gate.
+- Local-only Ollama adapter and interactive chat mode.
+- Deterministic deny-by-default policy gate with canonicalized paths.
 - Explicit read-only root allowlist (Documents and Desktop when present).
-- Protected Windows/system directory name checks.
-- Read-only directory listing, capped at 200 entries.
-- UTF-8 text reading, capped at 1 MB.
+- Read-only directory listing (200-entry cap) and UTF-8 text reading (1 MB cap).
 - JSONL audit events for policy decisions and tool outcomes.
 - Declarative skill manifest validation; executable skills are rejected.
+- Explicit local document ingestion, chunking, SQLite storage, and source-labelled retrieval.
 - Unit tests and GitHub Actions CI for Python 3.11–3.13.
 
 ## Not implemented yet
@@ -19,14 +17,12 @@
 - Multi-step task planner and tool-calling loop.
 - Windows UI automation.
 - File writes, moves, deletion, or application control.
-- RAG ingestion and citation-grounded retrieval.
-- Persistent user profile and long-term memory UI.
+- Full document parsers for PDF, DOCX, XLSX, and web pages.
+- Persistent user profile and long-term memory controls.
 - Skill sandbox and signed skill packages.
 - Self-improvement data pipeline.
 - Atomic desktop updater.
 
-These are not represented as working features. Each will be added behind tests and the policy gate.
-
 ## Current safety boundary
 
-The shipped executor has no write operation and no shell execution. Active filesystem operations are list_dir and read_text, only under explicitly allowed roots. The conversational model cannot execute actions. This is a conservative foundation, not yet a general-purpose desktop agent.
+The executor has no write operation and no shell execution. Active filesystem operations are list_dir and read_text, only under explicitly allowed roots. The conversational model cannot execute actions. Knowledge ingestion occurs only when explicitly invoked by the user; no folders are scanned automatically.
