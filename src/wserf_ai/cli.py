@@ -13,6 +13,7 @@ from .models import ActionRequest
 from .ollama import ModelConnectionError, OllamaClient
 from .policy import SafetyController
 from .profile import ProfileStore
+from .tasks import TaskStore
 
 
 def _default_roots() -> list[str]:
@@ -25,6 +26,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="Show local runtime status")
     sub.add_parser("chat", help="Start a local model conversation")
+    sub.add_parser("tasks", help="Show recent task history")
     profile_cmd = sub.add_parser("profile", help="Manage explicitly saved local preferences")
     profile_sub = profile_cmd.add_subparsers(dest="profile_action", required=True)
     profile_sub.add_parser("show")
@@ -61,6 +63,10 @@ def main() -> None:
         }, ensure_ascii=False, indent=2))
         return
 
+    if args.command == "tasks":
+        print(json.dumps(TaskStore(data_dir / "tasks.sqlite3").recent(), ensure_ascii=False, indent=2))
+        return
+
     if args.command == "profile":
         store = ProfileStore(data_dir / "profile.sqlite3")
         if args.profile_action == "set":
@@ -82,7 +88,7 @@ def main() -> None:
         return
 
     if args.command == "chat":
-        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"), profile=ProfileStore(data_dir / "profile.sqlite3"), executor=ToolExecutor(SafetyController(allowed_read_roots=roots), audit), allowed_roots=roots)
+        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"), profile=ProfileStore(data_dir / "profile.sqlite3"), executor=ToolExecutor(SafetyController(allowed_read_roots=roots), audit), allowed_roots=roots, tasks=TaskStore(data_dir / "tasks.sqlite3"))
         print("Wserf AI Assistant · локальный режим")
         print("Команда выхода: /exit")
         while True:
