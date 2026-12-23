@@ -12,15 +12,6 @@ $CurrentFile = Join-Path $InstallRoot "current.txt"
 $PreviousVersion = $null
 $NewVersion = $null
 
-function Invoke-Python {
-    param([string[]]$Arguments)
-    $PythonExe = Join-Path $script:NewVersion ".venv\Scripts\python.exe"
-    & $PythonExe @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Python command failed: $($Arguments -join ' ')"
-    }
-}
-
 try {
     New-Item -ItemType Directory -Force -Path $VersionsRoot, $TempRoot | Out-Null
     if (Test-Path $CurrentFile) {
@@ -49,7 +40,6 @@ try {
             throw "Downloaded archive does not contain a valid Wserf project."
         }
 
-        $NewVersion = $FinalVersion
         $Stage = Join-Path $TempRoot "stage"
         Move-Item -LiteralPath $Source.FullName -Destination $Stage
         $Venv = Join-Path $Stage ".venv"
@@ -66,13 +56,14 @@ try {
         $PythonExe = Join-Path $Venv "Scripts\python.exe"
         & $PythonExe -m pip install --upgrade pip
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare pip." }
-        & $PythonExe -m pip install --no-deps -e $Stage
+        & $PythonExe -m pip install --no-deps $Stage
         if ($LASTEXITCODE -ne 0) { throw "Could not install Wserf AI Assistant." }
         & $PythonExe -m compileall -q (Join-Path $Stage "src")
         if ($LASTEXITCODE -ne 0) { throw "Python source validation failed." }
         & $PythonExe -m wserf_ai.cli status
         if ($LASTEXITCODE -ne 0) { throw "Runtime smoke test failed." }
 
+        if (Test-Path $FinalVersion) { Remove-Item -LiteralPath $FinalVersion -Recurse -Force }
         Move-Item -LiteralPath $Stage -Destination $FinalVersion
     }
 
@@ -122,6 +113,8 @@ catch {
         } else {
             Move-Item -LiteralPath $RollbackTemp -Destination $CurrentFile
         }
+    } elseif (Test-Path $CurrentFile) {
+        Remove-Item -LiteralPath $CurrentFile -Force
     }
     Write-Error ("Wserf update failed: " + $_.Exception.Message)
     exit 1
