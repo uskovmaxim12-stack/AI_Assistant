@@ -82,7 +82,7 @@ def main() -> None:
         return
 
     if args.command == "chat":
-        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"), profile=ProfileStore(data_dir / "profile.sqlite3"))
+        runtime = AgentRuntime(knowledge=KnowledgeStore(data_dir / "knowledge.sqlite3"), profile=ProfileStore(data_dir / "profile.sqlite3"), executor=ToolExecutor(SafetyController(allowed_read_roots=roots), audit), allowed_roots=roots)
         print("Wserf AI Assistant · локальный режим")
         print("Команда выхода: /exit")
         while True:
