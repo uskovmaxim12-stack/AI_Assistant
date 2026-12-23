@@ -38,11 +38,14 @@ The default model can be changed with the WSERF_MODEL environment variable. The 
 ## Commands
 
 - `wserf status` — runtime and local model availability.
-- `wserf chat` — interactive local conversation.
+- `wserf chat` — interactive local conversation with profile and retrieved knowledge.
+- `wserf ingest <path>` — explicitly add a UTF-8 document from Documents or Desktop to the local knowledge base.
+- `wserf profile set <key> <value>` — explicitly save a local preference.
+- `wserf profile show` / `wserf profile delete <key>` — inspect or remove saved preferences.
 - `wserf list <path>` — list a directory under Documents or Desktop.
 - `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
 
-The filesystem executor is read-only. Unknown tools, operations, and paths are denied. Reads are capped at 200 directory entries and 1 MB per text file. Audit events are written to `%USERPROFILE%\.wserf-ai\audit.jsonl`.
+The filesystem executor is read-only. Document ingestion is separate from the executor and is limited to files selected from Documents or Desktop; no automatic folder scanning occurs. Profile memory is opt-in and never populated from raw conversations. Unknown tools, operations, and paths are denied. Reads are capped at 200 directory entries and 1 MB per text file. Audit events are written to `%USERPROFILE%\.wserf-ai\audit.jsonl`.
 
 ## Architecture
 
