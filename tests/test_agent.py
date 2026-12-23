@@ -33,4 +33,5 @@ def test_model_tool_request_is_still_checked_by_policy(tmp_path):
 def test_model_cannot_request_shell_tool(tmp_path):
     raw = json.dumps({"type": "tool_call", "tool": "powershell", "operation": "run", "target": "whoami"})
     runtime = AgentRuntime(client=FakeClient([raw]))
-    assert "powershell" in runtime.respond("Выполни команду") or runtime.respond("Выполни команду")
+    answer = runtime.respond("Выполни команду")
+    assert answer == "Запрошенный инструмент или операция не поддерживаются."
