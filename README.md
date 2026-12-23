@@ -43,8 +43,10 @@ The Windows desktop interface uses Tkinter, keeps model calls off the UI thread,
 - `wserf profile set <key> <value>` — explicitly save a local preference.
 - `wserf profile show` / `wserf profile delete <key>` — inspect or remove saved preferences.
 - `wserf tasks` — inspect recent task execution history.
+- `wserf skills list` — list packaged declarative skills.
+- `wserf skills validate <path>` — validate a skill manifest.
 
-The agent can inspect visible top-level window titles and process IDs on Windows. It cannot click, type, change focus, or control applications yet.
+Built-in skills currently describe read-only filesystem access and Windows window inspection. Skills are declarative; arbitrary skill code is not executed. The agent can inspect visible top-level window titles and process IDs on Windows. It cannot click, type, change focus, or control applications yet.
 - `wserf list <path>` — list a directory under Documents or Desktop.
 - `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
 
