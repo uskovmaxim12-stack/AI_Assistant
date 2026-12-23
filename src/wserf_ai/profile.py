@@ -1,18 +1,21 @@
 """Explicit, local-only user profile. No automatic conversation capture."""
-from contextlib import closing
+from __future__ import annotations
+
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
 FORBIDDEN_KEY = re.compile(r"(password|passwd|secret|token|api[_-]?key|credential)", re.IGNORECASE)
+
 
 class ProfileStore:
     def __init__(self, database: str | Path):
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
-    with db:
+            with db:
                 db.execute("""
                     CREATE TABLE IF NOT EXISTS profile (
                         key TEXT PRIMARY KEY,
@@ -20,7 +23,7 @@ class ProfileStore:
                         updated_at TEXT NOT NULL
                     )
                 """)
-    
+
     def _connect(self):
         return sqlite3.connect(self.database)
 
@@ -34,21 +37,20 @@ class ProfileStore:
             raise ValueError("Profile value must contain 1–1000 characters.")
         now = datetime.now(timezone.utc).isoformat()
         with closing(self._connect()) as db:
-    with db:
+            with db:
                 db.execute(
                     "INSERT INTO profile(key, value, updated_at) VALUES (?, ?, ?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                     (key, value, now),
                 )
-    
+
     def get_all(self) -> list[dict[str, str]]:
         with closing(self._connect()) as db:
-    with db:
-                rows = db.execute("SELECT key, value, updated_at FROM profile ORDER BY key").fetchall()
-            return [{"key": row[0], "value": row[1], "updated_at": row[2]} for row in rows]
-    
+            rows = db.execute("SELECT key, value, updated_at FROM profile ORDER BY key").fetchall()
+        return [{"key": row[0], "value": row[1], "updated_at": row[2]} for row in rows]
+
     def delete(self, key: str) -> bool:
         with closing(self._connect()) as db:
-    with db:
+            with db:
                 cursor = db.execute("DELETE FROM profile WHERE key = ?", (key.strip(),))
                 return cursor.rowcount > 0
