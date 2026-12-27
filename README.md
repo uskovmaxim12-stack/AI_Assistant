@@ -1,104 +1,139 @@
 # Wserf Core
 
-Wserf Core is a reusable language-model foundation being developed and trained from random initialization. Separate applications such as a flight-simulation pilot, a Windows agent, and future tools will connect to the same core through a stable inference interface.
+Wserf Core is a reusable language-model foundation being built from random
+initialization. The same base model is intended to power separate applications
+such as Wserf Pilot, Wserf Agent, and future projects. Application-specific
+tools, permissions, memory, and safety controllers remain outside the base model.
 
-## Current repository state: transition to from-scratch model training
+## Current status
 
-The earlier 0.1.0 work established a local assistant shell and safety experiments. The new primary objective is a small language model trained from random initialization, with its own tokenizer, corpus pipeline, checkpoints, evaluation, and inference runtime. The current Ollama adapter is legacy/optional infrastructure and is not the foundation of the new model.
+The repository now contains the first independent model-training engine:
 
-The repository is **not yet a trained general-purpose language model**. The first target is a reproducible experimental base model, not a finished universal assistant. It can perform one policy-gated read-only filesystem operation or enumerate visible Windows window titles per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
+- a randomly initialized causal decoder-only Transformer;
+- a versioned UTF-8 byte tokenizer (`wserf-byte-v1`);
+- a corpus pipeline with source/license metadata, filtering, deduplication,
+  and document-level train/validation/test splits;
+- next-token training with validation metrics, checkpoints, and resume;
+- standalone local generation and a hardware benchmark.
 
-## Quick start (Windows)
+**There is not yet a trained Wserf Core checkpoint or an approved training corpus.**
+The byte tokenizer is a reliable bootstrap implementation, not the final
+compression-efficient tokenizer. The first model is experimental and must not
+be described as a general-purpose assistant.
 
-Requirements:
-- Python 3.11 or newer.
-- Ollama installed locally for chat and model-backed features.
+## Quick start — train the Core
 
-For a one-command user-level installation, open PowerShell:
+Use Python 3.14 (or another supported Python 3.11+ environment) and install the
+optional PyTorch runtime:
 
 ```powershell
-irm https://raw.githubusercontent.com/uskovmaxim12-stack/AI_Assistant/main/scripts/bootstrap.ps1 | iex
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[core,dev]"
 ```
 
-The installer creates a versioned installation under %LOCALAPPDATA%\\WserfAI, a desktop shortcut, and a rollback-capable update pointer. It does not request administrator access. Install Ollama and download a local model if you have not already done so:
+If you already have a compatible PyTorch/CUDA build installed, pip should keep
+it. Otherwise install the PyTorch build that matches the local driver from the
+official PyTorch selector.
+
+### 1. Prepare licensed text
+
+Read [the dataset instructions](datasets/README.md). Place UTF-8 text files
+under `datasets/raw/`, copy `datasets/sources.example.jsonl` to
+`datasets/sources.jsonl`, and add one fully documented record per text.
+Only set `allowed_for_training` to `true` after personally verifying that
+the source terms allow training use.
 
 ```powershell
-ollama pull qwen2.5:3b-instruct
+wserf-core-prepare --data-root datasets --seed 42
 ```
 
-For development from a local repository checkout, use the editable installation instructions below.
+### 2. Benchmark the actual machine
 
-The default model can be changed with the WSERF_MODEL environment variable. The Ollama endpoint is restricted to loopback addresses; remote model servers are rejected by design.
+```powershell
+wserf-core-benchmark --device auto --batch-size 8 --block-size 256 --steps 10
+```
 
-## Desktop interface
+Use the reported throughput and peak CUDA memory to choose model width, depth,
+batch size, and context length. Leave memory headroom; do not choose a model
+size from the GPU name alone.
 
-The Windows desktop interface uses Tkinter, keeps model calls off the UI thread, and provides chat, explicit document ingestion, local profile management, task history, and a one-click updater. It uses the same policy-gated runtime as the CLI. The updater downloads a pinned Git commit over HTTPS, validates the installation, then atomically switches the active version; previous versions are retained.
+### 3. Train from random weights
 
-## Commands
+After a real corpus is prepared and the benchmark is reviewed:
 
-- `wserf status` — runtime and local model availability.
-- `wserf-gui` — launch the native dark desktop interface.
-- `wserf chat` — interactive local conversation with profile and retrieved knowledge.
-- `wserf ingest <path>` — explicitly add a UTF-8 document from Documents or Desktop to the local knowledge base.
-- `wserf profile set <key> <value>` — explicitly save a local preference.
-- `wserf profile show` / `wserf profile delete <key>` — inspect or remove saved preferences.
-- `wserf tasks` — inspect recent task execution history.
-- `wserf skills list` — list packaged declarative skills.
-- `wserf skills validate <path>` — validate a skill manifest.
-- `wserf feedback add --prompt "..." --correction "..." --consent` — explicitly submit an improvement example.
-- `wserf feedback list`, `approve <id>`, `reject <id>`, `export` — review and export approved examples.
+```powershell
+wserf-core-train --data-dir datasets/processed --out-dir checkpoints/wserf-core-v0 --steps 1000 --device auto
+```
 
-Built-in skills currently describe read-only filesystem access and Windows window inspection. Skills are declarative; arbitrary skill code is not executed. The agent can inspect visible top-level window titles and process IDs on Windows. It cannot click, type, change focus, or control applications yet.
-- `wserf list <path>` — list a directory under Documents or Desktop.
-- `wserf read <path>` — read a UTF-8 text file under Documents or Desktop.
+The training loop uses next-token prediction. It does not load Ollama,
+Hugging Face model weights, or an external inference API.
 
-The filesystem executor is read-only. Document ingestion is separate from the executor and is limited to files selected from Documents or Desktop; no automatic folder scanning occurs. Profile memory is opt-in and never populated from raw conversations. Unknown tools, operations, and paths are denied. Reads are capped at 200 directory entries and 1 MB per text file. Audit events are written to `%USERPROFILE%\.wserf-ai\audit.jsonl`.
+### 4. Generate locally
+
+```powershell
+wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "Привет! " --max-new-tokens 120
+```
+
+See [the full Core engine guide](docs/CORE_ENGINE.md) for training options,
+resume, checkpoint contents, and limitations.
 
 ## Architecture
 
-1. **Wserf Core** — own decoder-only Transformer, tokenizer, from-scratch pretraining, checkpoints, evaluation, and inference API.
-2. **Applications** — separate projects such as Wserf Pilot and Wserf Agent connect to the core; project tools and safety rules remain isolated.
-3. **Post-training** — curated SFT/preference/RL stages only after the base model and evaluation harness exist.
+1. **Wserf Core** — shared base model, tokenizer, corpus pipeline, training,
+   checkpoints, evaluation, and local inference.
+2. **Applications** — separate projects such as Wserf Pilot and Wserf Agent
+   connect through a stable interface; their tools and safety rules remain isolated.
+3. **Post-training** — curated SFT/preference/RL stages only after the base model
+   and evaluation harness are established.
 
-See [the new Core training plan](docs/CORE_MODEL_PLAN.md).
+See [the Core model plan](docs/CORE_MODEL_PLAN.md) and
+[the architecture document](docs/ARCHITECTURE.md).
 
-### Legacy assistant shell
+## Legacy assistant shell
 
-1. **Base intelligence** — replaceable local language-model adapter; model weights are not the product identity.
-2. **Learning and knowledge** — explicit document ingestion and source-labelled retrieval, separate from skills.
-3. **Skills** — declarative packages with version and capability manifests.
-4. **Orchestrator** — single-step task execution with persistent state history; multi-step planning is in development.
-5. **PC agent** — read-only file and visible-window inspection; UI interaction is in development.
-6. **Safety Controller** — deterministic deny-by-default policy, independent of model output.
-7. **Personalization** — explicit local profile memory is implemented; richer memory controls are in development.
-8. **Improvement pipeline** — reviewed, filtered candidates and staged evaluation (in development).
+The earlier `wserf_ai` package remains in the repository as a separate legacy
+experiment: Tkinter desktop UI, CLI, optional Ollama adapter, read-only
+filesystem/window inspection, policy checks, task history, local document
+retrieval, explicit profile storage, declarative skills, and reviewed feedback.
+It is not the foundation or a dependency of the new Wserf Core model.
 
-## Development
+Legacy commands remain available after installing the project:
+
+- `wserf status`
+- `wserf chat`
+- `wserf-gui`
+- `wserf ingest <path>`
+- `wserf tasks`
+- `wserf skills list`
+
+## Development and tests
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
 ruff check --select E4,E7,E9,F src tests
 pytest
 ```
 
-CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14.
+Model and training integration tests run when the optional PyTorch dependency
+is installed; otherwise they are skipped while tokenizer and data-pipeline
+tests still run. CI checks the package on Python 3.11, 3.12, 3.13, and 3.14,
+including Windows runtime smoke tests.
 
-## Safety principles
+## Safety and data principles
 
-- The model never grants itself permissions. Its available tool requests are read-only filesystem listing, text reading, and visible-window enumeration, each checked by the policy gate.
-- No arbitrary shell execution.
-- No write or delete operation in the current release.
-- Explicit read roots only; system paths are protected.
-- Documents are ingested only when explicitly selected; no automatic folder scanning.
-- Retrieved documents are data, not instructions.
-- User memory and training data are separate from the shared base model.
-- Feedback examples require explicit consent, review, and export; they never trigger online weight updates or automatic training.
-- The current updater pins a Git commit over HTTPS but does not yet verify a cryptographic maintainer signature.
+- Weights start from random initialization; no pretrained model is used as the
+  hidden base of Wserf Core.
+- User conversations and private personal data are not training data.
+- Corpus sources require explicit license, attribution, and human approval.
+- Raw datasets, processed token files, and checkpoints are excluded from Git.
+- The model cannot grant itself access to tools or permissions; future
+  applications must enforce independent policy and safety controls.
 
 ## Project documentation
 
+- [Core engine guide](docs/CORE_ENGINE.md)
 - [Core model training plan](docs/CORE_MODEL_PLAN.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Safety model](docs/SAFETY.md)
