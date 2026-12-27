@@ -36,3 +36,14 @@ def test_model_generation_extends_sequence():
     prompt = torch.tensor([[1, 10, 11]])
     generated = model.generate(prompt, max_new_tokens=3)
     assert generated.shape == (1, 6)
+
+
+def test_attention_is_causal():
+    torch, ModelConfig, WserfTransformer, _ = _torch_components()
+    config = ModelConfig(block_size=8, n_layer=1, n_head=2, n_embd=16)
+    model = WserfTransformer(config).eval()
+    original = torch.tensor([[1, 12, 13, 14]])
+    changed_future = torch.tensor([[1, 12, 13, 99]])
+    first_logits, _ = model(original)
+    second_logits, _ = model(changed_future)
+    assert torch.allclose(first_logits[:, :3], second_logits[:, :3], atol=1e-6)
