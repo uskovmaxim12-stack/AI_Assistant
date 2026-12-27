@@ -20,7 +20,8 @@ interface. See [CORE_MODEL_PLAN.md](CORE_MODEL_PLAN.md).
   candidates with article provenance and keeps all candidates unapproved.
 - Next-token pretraining loop with validation loss, AdamW, gradient accumulation,
   gradient clipping, checkpoints, and resume.
-- Standalone inference/generation and hardware benchmark commands.
+- Standalone inference/generation, held-out test evaluation, and hardware
+  benchmark commands.
 - Unit tests for tokenizer, corpus pipeline, and model (model tests skip when
   optional PyTorch dependency is not installed).
 

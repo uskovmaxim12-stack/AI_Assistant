@@ -19,8 +19,8 @@
   and checkpoint resume, including saved random-generator states for reproducible
   continuation. Checkpoints are loaded with PyTorch's restricted `weights_only`
   loader rather than unrestricted pickle loading.
-- A standalone checkpoint generation command and a model-size/throughput
-  benchmark for the local machine.
+- A standalone checkpoint generation command, a held-out test evaluation
+  command, and a model-size/throughput benchmark for the local machine.
 
 ## Install
 
@@ -96,6 +96,16 @@ wserf-core-train --data-dir datasets/processed --out-dir checkpoints/wserf-core-
 ```
 
 The `--steps` value is the target total step number, not additional steps.
+
+Evaluate the final checkpoint on the untouched test split:
+
+```powershell
+wserf-core-evaluate --checkpoint checkpoints/wserf-core-v0/best.pt --data-dir datasets/processed --eval-batches 100
+```
+
+This reports held-out cross-entropy and perplexity to
+`checkpoints/wserf-core-v0/evaluation.json`. The test split is not used for
+gradient updates or checkpoint selection.
 
 Generate from the best checkpoint:
 

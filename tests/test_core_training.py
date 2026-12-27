@@ -17,6 +17,7 @@ def test_tiny_training_checkpoint_reload_and_resume(tmp_path):
     sample = tokenizer.encode("Привет, Wserf Core! Hello world. " * 30)
     write_token_file(data_dir / "train.bin", sample)
     write_token_file(data_dir / "validation.bin", sample)
+    write_token_file(data_dir / "test.bin", sample)
     tokenizer.save(data_dir / "tokenizer.json")
 
     args = Namespace(
@@ -53,6 +54,18 @@ def test_tiny_training_checkpoint_reload_and_resume(tmp_path):
         result["best_validation_loss"]
     )
     assert "torch_rng_state" in last_checkpoint
+
+    from wserf_core.evaluate import evaluate_checkpoint
+
+    evaluation = evaluate_checkpoint(
+        output_dir / "best.pt",
+        data_dir=data_dir,
+        batch_size=2,
+        eval_batches=2,
+        device="cpu",
+    )
+    assert evaluation["test_loss"] > 0
+    assert (output_dir / "evaluation.json").is_file()
 
     model, loaded_tokenizer, device = load_model(output_dir / "best.pt", "cpu")
     prompt = torch.tensor([loaded_tokenizer.encode("Привет", add_eos=False)], device=device)

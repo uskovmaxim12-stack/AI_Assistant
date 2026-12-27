@@ -78,11 +78,15 @@ wserf-core-train --data-dir datasets/processed --out-dir checkpoints/wserf-core-
 The training loop uses next-token prediction. It does not load Ollama,
 Hugging Face model weights, or an external inference API.
 
-### 4. Generate locally
+### 4. Evaluate on held-out data, then generate
 
 ```powershell
+wserf-core-evaluate --checkpoint checkpoints/wserf-core-v0/best.pt --data-dir datasets/processed --eval-batches 100
 wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "Привет! " --max-new-tokens 120
 ```
+
+The evaluator reports test loss/perplexity without using the test split for
+training or selecting checkpoints.
 
 See [the full Core engine guide](docs/CORE_ENGINE.md) for training options,
 resume, checkpoint contents, and limitations.

@@ -21,6 +21,7 @@ wserf-core-train = "wserf_core.train:main"
 wserf-core-generate = "wserf_core.generate:main"
 wserf-core-benchmark = "wserf_core.benchmark:main"
 wserf-core-import-finewiki = "wserf_core.import_finewiki:main"
+wserf-core-evaluate = "wserf_core.evaluate:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
