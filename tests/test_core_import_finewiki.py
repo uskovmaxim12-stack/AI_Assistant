@@ -41,10 +41,22 @@ def test_finewiki_import_writes_unapproved_candidates_and_provenance(tmp_path):
         ],
     }
     calls = []
+    shuffle_calls = []
+
+    class FakeStream:
+        def __init__(self, items):
+            self.items = items
+
+        def shuffle(self, *, seed, buffer_size):
+            shuffle_calls.append((seed, buffer_size))
+            return self
+
+        def __iter__(self):
+            return iter(self.items)
 
     def fake_loader(dataset_id, **kwargs):
         calls.append((dataset_id, kwargs))
-        return iter(rows[kwargs["name"]])
+        return FakeStream(rows[kwargs["name"]])
 
     result = import_finewiki(
         tmp_path,
@@ -60,6 +72,7 @@ def test_finewiki_import_writes_unapproved_candidates_and_provenance(tmp_path):
     assert all(call[0] == DATASET_ID for call in calls)
     assert all(call[1]["streaming"] is True for call in calls)
     assert all(call[1]["revision"] == DATASET_REVISION for call in calls)
+    assert shuffle_calls == [(42, 10_000), (42, 10_000)]
 
     manifest = tmp_path / "sources.finewiki.candidates.jsonl"
     candidates = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
@@ -70,6 +83,15 @@ def test_finewiki_import_writes_unapproved_candidates_and_provenance(tmp_path):
     assert candidates[0]["source_metadata"]["dataset_revision"] == DATASET_REVISION
     assert (tmp_path / "raw/finewiki/ru/101.txt").is_file()
     assert (tmp_path / "raw/finewiki/en/202.txt").is_file()
+
+    from wserf_core.prepare_data import prepare_dataset
+
+    with pytest.raises(ValueError, match="not explicitly approved"):
+        prepare_dataset(
+            tmp_path,
+            manifest_path=manifest,
+            min_chars=10,
+        )
 
 
 def test_finewiki_import_rejects_non_wikipedia_urls(tmp_path):

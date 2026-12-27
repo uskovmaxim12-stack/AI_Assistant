@@ -51,14 +51,21 @@ def import_finewiki(
     min_chars: int = 400,
     revision: str = DATASET_REVISION,
     max_scan_multiplier: int = 20,
+    shuffle_seed: int = 42,
+    shuffle_buffer_size: int = 10_000,
     force: bool = False,
     load_dataset_fn: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Stream selected FineWiki subsets to disk without approving them for training."""
     if not languages or any(language not in {"ru", "en"} for language in languages):
         raise ValueError("languages must contain only 'ru' and/or 'en'")
-    if max_docs_per_language < 1 or min_chars < 1 or max_scan_multiplier < 1:
-        raise ValueError("document limits, min_chars, and scan multiplier must be positive")
+    if (
+        max_docs_per_language < 1
+        or min_chars < 1
+        or max_scan_multiplier < 1
+        or shuffle_buffer_size < 1
+    ):
+        raise ValueError("document limits and shuffle buffer must be positive")
     loader = load_dataset_fn or _get_loader()
     root = Path(data_root)
     manifest_path = root / "sources.finewiki.candidates.jsonl"
@@ -79,6 +86,11 @@ def import_finewiki(
             streaming=True,
             revision=revision,
         )
+        if hasattr(dataset, "shuffle"):
+            dataset = dataset.shuffle(
+                seed=shuffle_seed,
+                buffer_size=shuffle_buffer_size,
+            )
         saved = 0
         scanned = 0
         skipped = 0
@@ -171,6 +183,8 @@ def import_finewiki(
     return {
         "dataset": DATASET_ID,
         "revision": revision,
+        "shuffle_seed": shuffle_seed,
+        "shuffle_buffer_size": shuffle_buffer_size,
         "license_notice": "CC BY-SA 4.0 and GFDL; manual review required",
         "approved_for_training": False,
         "candidate_manifest": str(manifest_path),
@@ -189,6 +203,8 @@ def main() -> None:
     parser.add_argument("--min-chars", type=int, default=400)
     parser.add_argument("--revision", default=DATASET_REVISION)
     parser.add_argument("--max-scan-multiplier", type=int, default=20)
+    parser.add_argument("--shuffle-seed", type=int, default=42)
+    parser.add_argument("--shuffle-buffer-size", type=int, default=10_000)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     result = import_finewiki(
@@ -198,6 +214,8 @@ def main() -> None:
         min_chars=args.min_chars,
         revision=args.revision,
         max_scan_multiplier=args.max_scan_multiplier,
+        shuffle_seed=args.shuffle_seed,
+        shuffle_buffer_size=args.shuffle_buffer_size,
         force=args.force,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
