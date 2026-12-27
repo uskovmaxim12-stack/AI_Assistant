@@ -1,12 +1,12 @@
-# Wserf AI Assistant
+# Wserf Core
 
-Wserf AI Assistant is a local-first assistant for conversation, learning, knowledge retrieval, and carefully controlled desktop work.
+Wserf Core is a reusable language-model foundation being developed and trained from random initialization. Separate applications such as a flight-simulation pilot, a Windows agent, and future tools will connect to the same core through a stable inference interface.
 
-## Current release: 0.1.0 foundation
+## Current repository state: transition to from-scratch model training
 
-This repository now contains a native Windows desktop interface and CLI, a local Ollama chat adapter, policy-gated read-only filesystem and window inspection, persistent task history, explicit profile memory, packaged declarative skills, source-labelled local knowledge retrieval, an opt-in reviewed feedback queue, and a versioned installer/updater.
+The earlier 0.1.0 work established a local assistant shell and safety experiments. The new primary objective is a small language model trained from random initialization, with its own tokenizer, corpus pipeline, checkpoints, evaluation, and inference runtime. The current Ollama adapter is legacy/optional infrastructure and is not the foundation of the new model.
 
-The current release is **not yet a full desktop agent**. It can perform one policy-gated read-only filesystem operation or enumerate visible Windows window titles per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
+The repository is **not yet a trained general-purpose language model**. The first target is a reproducible experimental base model, not a finished universal assistant. It can perform one policy-gated read-only filesystem operation or enumerate visible Windows window titles per turn. It cannot change files, launch arbitrary commands, control windows, or autonomously operate the PC. Those capabilities will be introduced only with separate policy gates, confirmations, rollback paths, and tests.
 
 ## Quick start (Windows)
 
@@ -56,6 +56,14 @@ The filesystem executor is read-only. Document ingestion is separate from the ex
 
 ## Architecture
 
+1. **Wserf Core** — own decoder-only Transformer, tokenizer, from-scratch pretraining, checkpoints, evaluation, and inference API.
+2. **Applications** — separate projects such as Wserf Pilot and Wserf Agent connect to the core; project tools and safety rules remain isolated.
+3. **Post-training** — curated SFT/preference/RL stages only after the base model and evaluation harness exist.
+
+See [the new Core training plan](docs/CORE_MODEL_PLAN.md).
+
+### Legacy assistant shell
+
 1. **Base intelligence** — replaceable local language-model adapter; model weights are not the product identity.
 2. **Learning and knowledge** — explicit document ingestion and source-labelled retrieval, separate from skills.
 3. **Skills** — declarative packages with version and capability manifests.
@@ -91,6 +99,7 @@ CI runs static correctness checks and tests on Python 3.11, 3.12, 3.13, and 3.14
 
 ## Project documentation
 
+- [Core model training plan](docs/CORE_MODEL_PLAN.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Safety model](docs/SAFETY.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
