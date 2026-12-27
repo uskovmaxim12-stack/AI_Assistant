@@ -27,3 +27,8 @@ def test_tokenizer_can_omit_special_tokens():
     tokenizer = ByteTokenizer()
     ids = tokenizer.encode("text", add_bos=False, add_eos=False)
     assert tokenizer.decode(ids) == "text"
+
+
+def test_tokenizer_rejects_negative_ids():
+    with pytest.raises(ValueError):
+        ByteTokenizer().decode([-1])

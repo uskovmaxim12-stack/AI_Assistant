@@ -14,7 +14,7 @@ import torch
 
 from .config import ModelConfig
 from .model import WserfTransformer, count_parameters
-from .tokenizer import TOKENIZER_VERSION
+from .tokenizer import ByteTokenizer, TOKENIZER_VERSION
 
 
 def load_token_file(path: Path) -> torch.Tensor:
@@ -127,6 +127,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     validation_tokens = load_token_file(data_dir / "validation.bin")
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    tokenizer = ByteTokenizer.load(data_dir / "tokenizer.json")
+    if tokenizer.version != TOKENIZER_VERSION:
+        raise ValueError("Prepared data uses an incompatible tokenizer")
+    tokenizer.save(out_dir / "tokenizer.json")
 
     start_step = 0
     best_validation_loss = float("inf")

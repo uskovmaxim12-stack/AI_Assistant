@@ -45,12 +45,12 @@ class ByteTokenizer:
         raw = bytearray()
         for token_id in ids:
             token = int(token_id)
-            if 0 <= token < BYTE_OFFSET:
+            if token < 0 or token >= VOCAB_SIZE:
+                raise ValueError(f"Token id {token} is outside vocabulary")
+            if token < BYTE_OFFSET:
                 if skip_special:
                     continue
                 raise ValueError(f"Cannot decode special token id {token}")
-            if token >= VOCAB_SIZE:
-                raise ValueError(f"Token id {token} is outside vocabulary")
             raw.append(token - BYTE_OFFSET)
         return raw.decode("utf-8", errors="replace")
 
