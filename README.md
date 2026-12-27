@@ -37,13 +37,21 @@ If you already have a compatible PyTorch/CUDA build installed, pip should keep
 it. Otherwise install the PyTorch build that matches the local driver from the
 official PyTorch selector.
 
-### 1. Prepare licensed text
+### 1. Import candidates and review licenses
 
-Read [the dataset instructions](datasets/README.md). Place UTF-8 text files
-under `datasets/raw/`, copy `datasets/sources.example.jsonl` to
-`datasets/sources.jsonl`, and add one fully documented record per text.
-Only set `allowed_for_training` to `true` after personally verifying that
-the source terms allow training use.
+Read [the dataset instructions](datasets/README.md). An optional bounded
+Russian/English FineWiki sample can be imported with:
+
+```powershell
+python -m pip install -e ".[data]"
+wserf-core-import-finewiki --data-root datasets --languages ru,en --max-docs-per-language 500
+```
+
+This creates a separate candidate manifest, not an approved training corpus.
+FineWiki declares CC BY-SA 4.0 and GFDL; manually review the source card,
+attribution and share-alike requirements. Only copy records you approve into
+`datasets/sources.jsonl` and change their approval flag to `true`.
+The actual training data is not created until you run:
 
 ```powershell
 wserf-core-prepare --data-root datasets --seed 42

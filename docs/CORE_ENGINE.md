@@ -114,3 +114,24 @@ wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "ÐŸÑ
   run or corpus quality result is claimed by this commit.
 - Only load checkpoints that you created or otherwise trust: PyTorch checkpoint
   files use Python serialization.
+
+## Optional FineWiki candidate importer
+
+The optional importer is not part of base training and never marks data as
+approved automatically. Install `.[data]`, then run:
+
+```powershell
+python -m pip install -e ".[data]"
+wserf-core-import-finewiki --data-root datasets --languages ru,en --max-docs-per-language 500
+```
+
+The importer streams a bounded sample at the pinned FineWiki revision and
+preserves the article URL, title, page ID, revision/date fields, dataset
+revision, and text hash. It writes the texts under `datasets/raw/finewiki/`
+and a separate `datasets/sources.finewiki.candidates.jsonl` manifest.
+
+Every candidate is saved with `allowed_for_training: false`. FineWiki declares
+CC BY-SA 4.0 and GFDL; review those terms and attribution/share-alike duties
+before copying selected records into `datasets/sources.jsonl` and explicitly
+approving them. The sample is encyclopedic and is not sufficient by itself
+for a balanced general-language corpus.

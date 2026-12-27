@@ -147,6 +147,7 @@ def prepare_dataset(
             "license_url": source["license_url"],
             "attribution": source["attribution"],
             "language": source["language"],
+            "source_metadata": source.get("source_metadata", {}),
             "text": text,
             "text_sha256": sha256_text(text),
         })

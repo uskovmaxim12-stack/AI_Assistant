@@ -11,6 +11,7 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 core = ["torch>=2.4"]
+data = ["datasets>=3.0"]
 
 [project.scripts]
 wserf = "wserf_ai.cli:main"
@@ -19,6 +20,7 @@ wserf-core-prepare = "wserf_core.prepare_data:main"
 wserf-core-train = "wserf_core.train:main"
 wserf-core-generate = "wserf_core.generate:main"
 wserf-core-benchmark = "wserf_core.benchmark:main"
+wserf-core-import-finewiki = "wserf_core.import_finewiki:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

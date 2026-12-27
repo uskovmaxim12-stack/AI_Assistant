@@ -16,6 +16,8 @@ interface. See [CORE_MODEL_PLAN.md](CORE_MODEL_PLAN.md).
 - Provenance-aware corpus preparation: license metadata, human approval flag,
   path safety, UTF-8 validation, normalization, deduplication, and document-level
   train/validation/test splits.
+- Optional bounded FineWiki importer that saves Russian/English Wikipedia
+  candidates with article provenance and keeps all candidates unapproved.
 - Next-token pretraining loop with validation loss, AdamW, gradient accumulation,
   gradient clipping, checkpoints, and resume.
 - Standalone inference/generation and hardware benchmark commands.
@@ -25,6 +27,8 @@ interface. See [CORE_MODEL_PLAN.md](CORE_MODEL_PLAN.md).
 ## Not yet verified / not yet implemented
 
 - No approved Russian/English training corpus has been supplied or assembled.
+- FineWiki import support exists, but imported candidates still require human
+  review of CC BY-SA 4.0/GFDL licensing and attribution before approval.
 - No training run has been executed on the user's GPU; VRAM capacity and actual
   throughput have not yet been measured.
 - No trained Wserf Core checkpoint or meaningful language-quality result exists.
