@@ -16,7 +16,9 @@
   little-endian uint16 token files.
 - A next-token cross-entropy training loop with AdamW, gradient accumulation,
   gradient clipping, validation loss, JSONL metrics, best/last checkpoints,
-  and checkpoint resume.
+  and checkpoint resume, including saved random-generator states for reproducible
+  continuation. Checkpoints are loaded with PyTorch's restricted `weights_only`
+  loader rather than unrestricted pickle loading.
 - A standalone checkpoint generation command and a model-size/throughput
   benchmark for the local machine.
 
@@ -112,8 +114,8 @@ wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "ÐŸÑ
   retrieval, tools, or app-specific behavior.
 - Training/evaluation scripts are implemented, but no real local GPU training
   run or corpus quality result is claimed by this commit.
-- Only load checkpoints that you created or otherwise trust: PyTorch checkpoint
-  files use Python serialization.
+- Only load checkpoints that you created or otherwise trust. The runtime uses
+  PyTorch's restricted `weights_only` loader to reduce deserialization risk.
 
 ## Optional FineWiki candidate importer
 

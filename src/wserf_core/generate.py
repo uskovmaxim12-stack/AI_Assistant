@@ -20,7 +20,9 @@ def load_model(checkpoint_path: str | Path, device: str = "auto") -> tuple[Wserf
         target = torch.device(device)
     if target.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available")
-    checkpoint = torch.load(checkpoint_path, map_location=target, weights_only=False)
+    checkpoint = torch.load(checkpoint_path, map_location=target, weights_only=True)
+    if checkpoint.get("format_version") != 1:
+        raise ValueError("Unsupported Wserf Core checkpoint format")
     if checkpoint.get("tokenizer_version") != TOKENIZER_VERSION:
         raise ValueError("Checkpoint and runtime tokenizer versions do not match")
     tokenizer_path = checkpoint_path.parent / "tokenizer.json"

@@ -98,6 +98,10 @@ def _save_checkpoint(
         "best_validation_loss": best_validation_loss,
         "seed": seed,
         "tokenizer_version": TOKENIZER_VERSION,
+        "torch_rng_state": torch.get_rng_state(),
+        "cuda_rng_state_all": (
+            torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+        ),
         "metrics": metrics,
     }, path)
 
@@ -135,7 +139,9 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     start_step = 0
     best_validation_loss = float("inf")
     if args.resume:
-        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=True)
+        if checkpoint.get("format_version") != 1:
+            raise ValueError("Unsupported Wserf Core checkpoint format")
         if checkpoint.get("tokenizer_version") != TOKENIZER_VERSION:
             raise ValueError("Checkpoint tokenizer does not match this Wserf Core runtime")
         config = ModelConfig.from_dict(checkpoint["model_config"])
@@ -163,7 +169,16 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         model.load_state_dict(checkpoint["model_state"])
         optimizer.load_state_dict(checkpoint["optimizer_state"])
         start_step = int(checkpoint["step"])
+        if args.steps <= start_step:
+            raise ValueError(
+                f"--steps ({args.steps}) must be greater than the checkpoint step ({start_step})"
+            )
         best_validation_loss = float(checkpoint.get("best_validation_loss", float("inf")))
+        if "torch_rng_state" in checkpoint:
+            torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
+        cuda_rng_state = checkpoint.get("cuda_rng_state_all")
+        if device.type == "cuda" and cuda_rng_state is not None:
+            torch.cuda.set_rng_state_all([state.cpu() for state in cuda_rng_state])
 
     amp_enabled = device.type == "cuda" and not args.no_amp
     scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
