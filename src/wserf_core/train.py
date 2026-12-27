@@ -243,6 +243,9 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                     f"step {step:>7} | train {metrics['train']:.4f} | "
                     f"validation {metrics['validation']:.4f}"
                 )
+                improved = metrics["validation"] < best_validation_loss
+                if improved:
+                    best_validation_loss = metrics["validation"]
                 _save_checkpoint(
                     out_dir / "last.pt",
                     model=model,
@@ -252,8 +255,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                     seed=args.seed,
                     metrics=metrics,
                 )
-                if metrics["validation"] < best_validation_loss:
-                    best_validation_loss = metrics["validation"]
+                if improved:
                     _save_checkpoint(
                         out_dir / "best.pt",
                         model=model,

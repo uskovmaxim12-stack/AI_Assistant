@@ -44,6 +44,15 @@ def test_tiny_training_checkpoint_reload_and_resume(tmp_path):
     assert (output_dir / "best.pt").is_file()
     assert (output_dir / "last.pt").is_file()
     assert (output_dir / "tokenizer.json").is_file()
+    last_checkpoint = torch.load(
+        output_dir / "last.pt",
+        map_location="cpu",
+        weights_only=True,
+    )
+    assert last_checkpoint["best_validation_loss"] == pytest.approx(
+        result["best_validation_loss"]
+    )
+    assert "torch_rng_state" in last_checkpoint
 
     model, loaded_tokenizer, device = load_model(output_dir / "best.pt", "cpu")
     prompt = torch.tensor([loaded_tokenizer.encode("Привет", add_eos=False)], device=device)
