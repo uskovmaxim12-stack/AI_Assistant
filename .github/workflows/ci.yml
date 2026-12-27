@@ -65,3 +65,18 @@ jobs:
         run: python -c "import tkinter; import wserf_ai.gui"
       - name: Tests including Win32 inspection
         run: pytest
+
+  core-cpu-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU PyTorch
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install project and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Run model, training, checkpoint, and evaluation tests
+        run: pytest tests/test_core_model.py tests/test_core_training.py

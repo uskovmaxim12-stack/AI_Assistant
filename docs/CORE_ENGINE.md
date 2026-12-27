@@ -120,6 +120,9 @@ wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "ÐŸÑ
   versioned vocabulary and matching checkpoints.
 - This is an experimental training foundation, not a capable assistant.
   The first outputs may be incoherent until enough clean text has been trained.
+The CI pipeline includes a CPU-only PyTorch job that exercises forward passes,
+causal masking, training, checkpoint loading/resume, generation, and held-out
+test evaluation. This is a correctness smoke test, not a local GPU benchmark.
 - The model does not yet include instruction tuning, preference tuning,
   retrieval, tools, or app-specific behavior.
 - Training/evaluation scripts are implemented, but no real local GPU training

@@ -131,7 +131,9 @@ pytest
 Model and training integration tests run when the optional PyTorch dependency
 is installed; otherwise they are skipped while tokenizer and data-pipeline
 tests still run. CI checks the package on Python 3.11, 3.12, 3.13, and 3.14,
-including Windows runtime smoke tests.
+including Windows runtime smoke tests. A separate CPU-PyTorch job executes
+the Transformer, training, checkpoint-resume, generation, and held-out
+evaluation tests rather than skipping them.
 
 ## Safety and data principles
 
