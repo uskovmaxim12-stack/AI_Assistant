@@ -61,7 +61,6 @@ def import_finewiki(
         raise ValueError("document limits, min_chars, and scan multiplier must be positive")
     loader = load_dataset_fn or _get_loader()
     root = Path(data_root)
-    raw_root = root / "raw" / "finewiki"
     manifest_path = root / "sources.finewiki.candidates.jsonl"
     if manifest_path.exists() and not force:
         raise FileExistsError(

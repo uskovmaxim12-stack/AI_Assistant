@@ -34,6 +34,7 @@ def test_prepare_dataset_creates_disjoint_document_splits(tmp_path):
             "attribution": f"Example source {index}",
             "language": "ru" if index % 2 == 0 else "en",
             "allowed_for_training": True,
+            "source_metadata": {"dataset": "example", "page_id": index},
         })
     manifest = root / "sources.jsonl"
     manifest.write_text(
@@ -47,6 +48,10 @@ def test_prepare_dataset_creates_disjoint_document_splits(tmp_path):
     assert set(metadata["splits"]) == {"train", "validation", "test"}
     assert all(value > 0 for value in metadata["token_counts"].values())
     assert (root / "processed" / "tokenizer.json").exists()
+    assert all(
+        "source_metadata" in item and item["source_metadata"]["dataset"] == "example"
+        for item in metadata["documents_manifest"]
+    )
     split_docs = {
         name: {
             item["source_id"]
