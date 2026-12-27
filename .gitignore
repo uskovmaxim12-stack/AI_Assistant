@@ -11,3 +11,8 @@ backups/
 dist/
 build/
 *.egg-info/
+
+# Locally supplied corpora and generated model artifacts
+datasets/raw/*
+datasets/processed/*
+checkpoints/
