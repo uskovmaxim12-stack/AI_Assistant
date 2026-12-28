@@ -27,6 +27,8 @@ async function main() {
   let savedWorkspace = emptyWorkspace();
   let saveCount = 0;
   const jsdomErrors = [];
+  const browserErrors = [];
+  const apiCalls = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", error => jsdomErrors.push(error.message));
 
@@ -36,9 +38,13 @@ async function main() {
     pretendToBeVisual: true,
     virtualConsole,
     beforeParse(window) {
+      window.addEventListener("error", event => {
+        browserErrors.push(event.error?.stack || event.message);
+      });
       window.confirm = () => true;
       window.fetch = async (url, options = {}) => {
         const method = options.method || "GET";
+        apiCalls.push({ url: String(url), method });
         let payload = {};
         if (method === "GET" && url === "/api/workspace") {
           payload = { workspace: savedWorkspace };
@@ -84,6 +90,9 @@ async function main() {
     "Initial UI render failed. Content: "
       + window.document.querySelector("#content")?.textContent
       + "; browser errors: " + jsdomErrors.join(" | ")
+      + "; window errors: " + browserErrors.join(" | ")
+      + "; API calls: " + JSON.stringify(apiCalls)
+      + "; saved workspace: " + JSON.stringify(savedWorkspace)
   );
 
   // Navigation buttons must respond.
