@@ -83,6 +83,7 @@ class AnalystAgent:
         }
         note = fallback
         mode = "rules"
+        llm_error = None
 
         if model:
             try:
@@ -109,8 +110,8 @@ class AnalystAgent:
                     "handoff": _short_text(result.get("handoff"), fallback["handoff"]),
                 }
                 mode = "ollama"
-            except (OllamaError, TypeError, AttributeError):
-                pass
+            except (OllamaError, TypeError, AttributeError) as exc:
+                llm_error = str(exc)
 
         bus.send(
             self.name,
@@ -120,7 +121,7 @@ class AnalystAgent:
             note,
             round_number,
         )
-        return {"mode": mode, "note": note}
+        return {"mode": mode, "note": note, "llm_call_ms": self.ollama.last_call_ms if model else 0, "llm_error": llm_error}
 
 
 class SupplierAgent:
@@ -171,6 +172,7 @@ class SupplierAgent:
             fallback_choices[sku] = ranked[0]["supplier"]
 
         llm_used = False
+        llm_error = None
         if model and options_by_sku:
             try:
                 result = self.ollama.chat_json(
@@ -214,7 +216,8 @@ class SupplierAgent:
                             "Выбран допустимый поставщик.",
                             200,
                         )
-            except (OllamaError, TypeError, AttributeError):
+            except (OllamaError, TypeError, AttributeError) as exc:
+                llm_error = str(exc)
                 choices = {}
 
         # A coordinator's budget revision is authoritative: choose the cheapest
@@ -257,7 +260,7 @@ class SupplierAgent:
             },
             round_number,
         )
-        return proposal, {"mode": "ollama" if llm_used else "rules", "note": result_note}
+        return proposal, {"mode": "ollama" if llm_used else "rules", "note": result_note, "llm_call_ms": self.ollama.last_call_ms if model and options_by_sku else 0, "llm_error": llm_error}
 
 
 class CoordinatorAgent:
@@ -293,6 +296,7 @@ class CoordinatorAgent:
         )
         summary = default_summary
         mode = "rules"
+        llm_error = None
         if model:
             try:
                 result = self.ollama.chat_json(
@@ -308,14 +312,16 @@ class CoordinatorAgent:
                 )
                 summary = _short_text(result.get("summary"), default_summary)
                 mode = "ollama"
-            except (OllamaError, TypeError, AttributeError):
-                pass
+            except (OllamaError, TypeError, AttributeError) as exc:
+                llm_error = str(exc)
 
         review = {
             **validation,
             "summary": summary,
             "round": round_number,
             "mode": mode,
+            "llm_call_ms": self.ollama.last_call_ms if model else 0,
+            "llm_error": llm_error,
         }
 
         if validation["can_approve"] or validation["status"] == "NO_PURCHASE_NEEDED":
