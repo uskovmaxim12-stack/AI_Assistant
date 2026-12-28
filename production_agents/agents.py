@@ -274,9 +274,17 @@ class CoordinatorAgent:
         if not isinstance(attention, list) or not all(isinstance(value, str) for value in attention):
             raise OllamaError("Координатор: поле attention должно быть массивом строк.")
 
-        effective_decision = (
-            "block" if decision == "revise" and not can_request_revision else decision
-        )
+        if not validation["can_approve"] and decision == "approve":
+            # Never let a model override a failed deterministic safety check.
+            effective_decision = "revise" if can_request_revision else "block"
+            summary = (
+                "Независимая проверка заблокировала заявку. "
+                "Перед подтверждением требуется устранить замечания."
+            )
+        elif decision == "revise" and not can_request_revision:
+            effective_decision = "block"
+        else:
+            effective_decision = decision
         can_approve = bool(validation["can_approve"]) and effective_decision == "approve"
         issues = list(validation["issues"])
         if validation["can_approve"] and effective_decision == "block":
