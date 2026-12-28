@@ -1,154 +1,75 @@
-# Wserf Core
+# Production Agents
 
-Wserf Core is a reusable language-model foundation being built from random
-initialization. The same base model is intended to power separate applications
-such as Wserf Pilot, Wserf Agent, and future projects. Application-specific
-tools, permissions, memory, and safety controllers remain outside the base model.
+Локальная мультиагентная система для моделирования производственного склада и планирования закупок сырья.
 
-## Current status
+## Что делает система
 
-The repository now contains the first independent model-training engine:
+Пользователь задаёт только ключевые вводные: план выпуска, бюджет, задержку поставки и при необходимости остатки на складе. Остальное система рассчитывает и согласует самостоятельно.
 
-- a randomly initialized causal decoder-only Transformer;
-- a versioned UTF-8 byte tokenizer (`wserf-byte-v1`);
-- a corpus pipeline with source/license metadata, filtering, deduplication,
-  and document-level train/validation/test splits;
-- next-token training with validation metrics, checkpoints, and resume;
-- standalone local generation and a hardware benchmark.
+В системе работают три специализированных агента:
 
-**There is not yet a trained Wserf Core checkpoint or an approved training corpus.**
-The byte tokenizer is a reliable bootstrap implementation, not the final
-compression-efficient tokenizer. The first model is experimental and must not
-be described as a general-purpose assistant.
+1. **Агент-аналитик** изучает склад, нормы расхода и план выпуска. Находит риск дефицита, определяет приоритеты и передаёт снабженцу структурированный отчёт.
+2. **Агент-снабженец** получает отчёт аналитика, сравнивает доступных поставщиков и формирует заявку. Он может выбирать поставщика из проверенного набора вариантов, но не может менять расчётные объёмы и цены.
+3. **Агент-координатор** получает заявку снабженца, независимо проверяет сроки, остатки, мощности поставщиков и бюджет. При проблеме отправляет агентам запрос на пересмотр. Система проводит до трёх раундов согласования.
 
-## Quick start — train the Core
+Агенты обмениваются сообщениями через общую шину. В интерфейсе виден не только итог, но и вся цепочка: кто кому что передал, какие замечания получил и что пересмотрел.
 
-Use Python 3.14 (or another supported Python 3.11+ environment) and install the
-optional PyTorch runtime:
+## Самостоятельность и контроль
 
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e ".[core,dev]"
-```
+- Модель Ollama выбирается автоматически из установленных локальных моделей.
+- Агенты запускают полный цикл без необходимости вручную выдавать им команды по очереди.
+- Координатор может инициировать новый раунд, если заявка не прошла проверку.
+- Числа не придумывает языковая модель: Python рассчитывает расход, остатки, объёмы закупки, стоимость и ограничения.
+- Выбор LLM ограничен реальными вариантами поставщиков, прошедшими детерминированные проверки.
+- Если Ollama выключена, система продолжает работу по правилам и показывает это в интерфейсе.
+- Ни один агент не отправляет реальные заказы. Последнее действие — подтверждение человеком внутри симулятора.
 
-If you already have a compatible PyTorch/CUDA build installed, pip should keep
-it. Otherwise install the PyTorch build that matches the local driver from the
-official PyTorch selector.
+## Запуск в Windows
 
-### 1. Import candidates and review licenses
+Требуется Python 3.11 или новее. Дополнительные пакеты для работы приложения не нужны.
 
-Read [the dataset instructions](datasets/README.md). An optional bounded
-Russian/English FineWiki sample can be imported with:
+Самый простой способ — запустить START.bat.
 
-```powershell
-python -m pip install -e ".[data]"
-wserf-core-import-finewiki --data-root datasets --languages ru,en --max-docs-per-language 500
-```
+Либо из папки проекта выполнить:
 
-This creates a separate candidate manifest, not an approved training corpus.
-FineWiki declares CC BY-SA 4.0 and GFDL; manually review the source card,
-attribution and share-alike requirements. Only copy records you approve into
-`datasets/sources.jsonl` and change their approval flag to `true`.
-The actual training data is not created until you run:
+    python main.py
 
-```powershell
-wserf-core-prepare --data-root datasets --seed 42
-```
+Браузер откроет локальный интерфейс по адресу:
 
-### 2. Benchmark the actual machine
+    http://127.0.0.1:8765
 
-```powershell
-wserf-core-benchmark --device auto --batch-size 8 --block-size 256 --steps 10
-```
+Сервер привязан к localhost и не публикуется в локальную сеть или интернет. Для остановки закройте окно сервера или нажмите Ctrl+C.
 
-Use the reported throughput and peak CUDA memory to choose model width, depth,
-batch size, and context length. Leave memory headroom; do not choose a model
-size from the GPU name alone.
+## Ollama
 
-### 3. Train from random weights
+Оставьте Ollama запущенной. Приложение обращается к локальному адресу http://127.0.0.1:11434 и получает список уже установленных моделей. Тег модели не зашит в код. Если модель найдена, она автоматически используется всеми тремя агентами.
 
-After a real corpus is prepared and the benchmark is reviewed:
+Веса модели не дообучаются автоматически. На текущем этапе система учится на проверенной обратной связи: хорошие и плохие результаты сохраняются локально, а похожие случаи передаются агентам как примеры при следующих запусках. Это контролируемая память опыта, а не изменение весов нейросети. Позже из проверенных сценариев можно подготовить датасет для SFT/LoRA.
 
-```powershell
-wserf-core-train --data-dir datasets/processed --out-dir checkpoints/wserf-core-v0 --steps 1000 --device auto
-```
+## Демонстрационные сценарии
 
-The training loop uses next-token prediction. It does not load Ollama,
-Hugging Face model weights, or an external inference API.
+В интерфейсе доступны быстрые сценарии:
 
-### 4. Evaluate on held-out data, then generate
+- Обычная работа — исходный план и остатки.
+- Рост производства — резкое увеличение выпуска.
+- Задержка поставок — увеличение сроков у всех поставщиков.
+- Дефицит сырья — критически низкий остаток одного из материалов.
+- Ограниченный бюджет — проверка того, заблокирует ли координатор неподходящую заявку.
 
-```powershell
-wserf-core-evaluate --checkpoint checkpoints/wserf-core-v0/best.pt --data-dir datasets/processed --eval-batches 100
-wserf-core-generate --checkpoint checkpoints/wserf-core-v0/best.pt --prompt "Привет! " --max-new-tokens 120
-```
+Сценарии используют синтетические материалы, цены и поставщиков. Они нужны для демонстрации логики, а не являются реальными коммерческими предложениями.
 
-The evaluator reports test loss/perplexity without using the test split for
-training or selecting checkpoints.
+## Проверка
 
-See [the full Core engine guide](docs/CORE_ENGINE.md) for training options,
-resume, checkpoint contents, and limitations.
+    python -m unittest discover -s tests -v
 
-## Architecture
+## Структура
 
-1. **Wserf Core** — shared base model, tokenizer, corpus pipeline, training,
-   checkpoints, evaluation, and local inference.
-2. **Applications** — separate projects such as Wserf Pilot and Wserf Agent
-   connect through a stable interface; their tools and safety rules remain isolated.
-3. **Post-training** — curated SFT/preference/RL stages only after the base model
-   and evaluation harness are established.
-
-See [the Core model plan](docs/CORE_MODEL_PLAN.md) and
-[the architecture document](docs/ARCHITECTURE.md).
-
-## Legacy assistant shell
-
-The earlier `wserf_ai` package remains in the repository as a separate legacy
-experiment: Tkinter desktop UI, CLI, optional Ollama adapter, read-only
-filesystem/window inspection, policy checks, task history, local document
-retrieval, explicit profile storage, declarative skills, and reviewed feedback.
-It is not the foundation or a dependency of the new Wserf Core model.
-
-Legacy commands remain available after installing the project:
-
-- `wserf status`
-- `wserf chat`
-- `wserf-gui`
-- `wserf ingest <path>`
-- `wserf tasks`
-- `wserf skills list`
-
-## Development and tests
-
-```powershell
-python -m pip install -e ".[dev]"
-ruff check --select E4,E7,E9,F src tests
-pytest
-```
-
-Model and training integration tests run when the optional PyTorch dependency
-is installed; otherwise they are skipped while tokenizer and data-pipeline
-tests still run. CI checks the package on Python 3.11, 3.12, 3.13, and 3.14,
-including Windows runtime smoke tests. A separate CPU-PyTorch job executes
-the Transformer, training, checkpoint-resume, generation, and held-out
-evaluation tests rather than skipping them.
-
-## Safety and data principles
-
-- Weights start from random initialization; no pretrained model is used as the
-  hidden base of Wserf Core.
-- User conversations and private personal data are not training data.
-- Corpus sources require explicit license, attribution, and human approval.
-- Raw datasets, processed token files, and checkpoints are excluded from Git.
-- The model cannot grant itself access to tools or permissions; future
-  applications must enforce independent policy and safety controls.
-
-## Project documentation
-
-- [Core engine guide](docs/CORE_ENGINE.md)
-- [Core model training plan](docs/CORE_MODEL_PLAN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Safety model](docs/SAFETY.md)
-- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- production_agents/domain.py — расчёт расхода, точек заказа, объёмов и бюджета.
+- production_agents/messaging.py — сообщения и история взаимодействия агентов.
+- production_agents/agents.py — три специализированных агента.
+- production_agents/engine.py — автономный цикл и раунды согласования.
+- production_agents/ollama.py — локальный клиент Ollama.
+- production_agents/app.py — HTTP API и запуск интерфейса.
+- production_agents/web/index.html — веб-интерфейс.
+- production_agents/scenario.json — демонстрационная модель производства и поставщиков.
+- tests/ — автоматические тесты расчётов, общения и ограничений.

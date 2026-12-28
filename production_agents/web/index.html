@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111614">
+  <title>Production Agents</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101513;--panel:#19201d;--panel2:#202925;--line:#303c36;--text:#edf3ef;--muted:#9aa8a0;--teal:#83d9c2;--teal2:#b8f1e2;--amber:#e8c17c;--red:#ed9393;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(850px 440px at 85% -15%,#24483c 0,transparent 58%),var(--bg);color:var(--text)}
+    button,input,select,textarea{font:inherit}.shell{max-width:1240px;margin:auto;padding:28px 22px 56px}
+    header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:24px}
+    .eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--teal)}
+    h1{font-size:clamp(29px,4vw,42px);letter-spacing:-.045em;line-height:1.04;margin:8px 0}
+    .intro{color:var(--muted);max-width:720px;line-height:1.55;margin:0;font-size:14px}
+    .connection{border:1px solid var(--line);border-radius:999px;background:#171e1a;color:var(--muted);padding:9px 13px;font-size:12px;white-space:nowrap}
+    .connection:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#87948c;margin-right:8px}
+    .connection.online:before{background:var(--teal);box-shadow:0 0 10px #83d9c2aa}
+    .grid{display:grid;grid-template-columns:minmax(270px,.78fr) minmax(0,1.7fr);gap:17px;align-items:start}
+    .panel{background:linear-gradient(145deg,#1b231f,#151b18);border:1px solid var(--line);border-radius:19px;padding:19px;box-shadow:0 12px 35px #0002}
+    h2{font-size:16px;margin:0 0 15px;letter-spacing:-.02em}
+    .field{display:block;margin:12px 0}.field span{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}
+    input,select,textarea{width:100%;min-width:0;background:#101613;color:var(--text);border:1px solid #35443c;border-radius:11px;padding:11px 12px;outline:none}
+    input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px #83d9c21c}
+    .label{margin:21px 0 9px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+    .stocks{display:grid;gap:8px}.stock{display:grid;grid-template-columns:1fr 100px;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #2a342f}
+    .stock:first-child{border-top:0}.stock strong{font-size:12px}.stock small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+    .stock input{padding:9px}
+    .presets{display:flex;flex-wrap:wrap;gap:7px}.chip{border:1px solid #3b4b42;background:#202a25;color:#cad6cf;border-radius:999px;padding:7px 10px;font-size:10px;cursor:pointer}
+    .chip:hover{border-color:var(--teal);color:var(--teal2)}
+    .btn{border:0;border-radius:11px;padding:12px 15px;font-weight:800;font-size:12px;background:var(--teal);color:#11211a;cursor:pointer}
+    .btn:hover{filter:brightness(1.06)}.btn:disabled{opacity:.35;cursor:not-allowed}
+    .btn.secondary{background:#29352f;border:1px solid #405047;color:var(--text)}
+    .btn.ghost{background:transparent;border:1px solid #426258;color:var(--teal2)}
+    .btn.full{width:100%;margin-top:12px}
+    .hint{font-size:10px;color:var(--muted);line-height:1.55;margin:12px 0 0}
+    .topline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .state{font-size:10px;font-weight:800;border-radius:999px;padding:7px 10px;background:#2c3630;color:var(--muted)}
+    .state.ready{color:var(--teal2);background:#17382e}.state.bad{color:#ffb8b8;background:#3c2727}
+    .empty{color:var(--muted);padding:35px 10px;text-align:center;line-height:1.6;font-size:13px}
+    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:15px 0}
+    .metric{background:var(--panel2);border:1px solid #303c36;border-radius:13px;padding:12px;min-width:0}
+    .metric span{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;font-size:clamp(17px,2.4vw,23px);margin-top:6px;letter-spacing:-.035em;overflow-wrap:anywhere}
+    .tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+    table{width:100%;border-collapse:collapse;min-width:590px;font-size:11px}
+    th,td{text-align:left;padding:11px 12px;border-bottom:1px solid #2d3832}
+    th{background:#202824;color:var(--muted);font-weight:650}tr:last-child td{border-bottom:0}
+    .agentgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+    .agent{border:1px solid var(--line);background:#151c18;border-radius:13px;padding:13px;min-width:0}
+    .agenthead{display:flex;justify-content:space-between;gap:5px;align-items:center;margin-bottom:9px}
+    .agentname{font-size:11px;font-weight:800}.mode{font-size:9px;color:var(--teal);text-transform:uppercase;letter-spacing:.08em}
+    .agent p{font-size:11px;color:#c5d0c9;line-height:1.55;margin:0;overflow-wrap:anywhere}
+    .stream{display:grid;gap:8px}.message{border:1px solid #303c36;background:#171e1a;border-radius:12px;padding:11px 12px}
+    .messagehead{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:5px}
+    .route{font-size:10px;font-weight:800;color:var(--teal2)}.round{font-size:9px;color:var(--muted)}
+    .subject{font-size:11px;font-weight:700}.detail{font-size:11px;color:var(--muted);line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+    .notice{margin-top:12px;padding:12px;border-radius:11px;background:#30291d;color:#e8c98d;font-size:11px;line-height:1.5}
+    .notice.good{background:#18352c;color:var(--teal2)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+    .feedback{border-top:1px solid var(--line);margin-top:17px;padding-top:15px}.feedback textarea{min-height:62px;resize:vertical;margin:9px 0}
+    .foot{font-size:10px;color:#829087;line-height:1.55;margin-top:14px}
+    .toast{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);max-width:90vw;background:#e8f7f0;color:#14251d;padding:11px 15px;border-radius:11px;font-size:12px;font-weight:750;z-index:5;box-shadow:0 10px 35px #0008}
+    @media(max-width:850px){.grid{grid-template-columns:1fr}.agentgrid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:520px){.shell{padding:21px 13px 38px}header{display:block}.connection{display:inline-block;margin-top:15px}.panel{padding:15px}.topline{align-items:flex-start;flex-direction:column}.metrics{gap:7px}.metric{padding:10px}}
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header>
+    <div>
+      <div class="eyebrow">Локальная мультиагентная система</div>
+      <h1>Production Agents</h1>
+      <p class="intro">Три автономных агента согласуют состояние склада, поставщиков и бюджет. Они передают друг другу сообщения, пересматривают решения и собирают готовую заявку для подтверждения человеком.</p>
+    </div>
+    <div id="connection" class="connection">Проверка Ollama</div>
+  </header>
+
+  <div class="grid">
+    <aside class="panel">
+      <h2>Производственные вводные</h2>
+      <label class="field"><span>Выпуск, изделий в день</span><input id="daily" type="number" min="1" max="100000" value="120"></label>
+      <label class="field"><span>Бюджет закупки</span><input id="budget" type="number" min="0" value="60000"></label>
+      <label class="field"><span>Дополнительная задержка поставки, дней</span><input id="delay" type="number" min="0" max="365" value="0"></label>
+      <div class="label">Быстрые сценарии</div>
+      <div class="presets">
+        <button class="chip" data-preset="normal">Обычный</button>
+        <button class="chip" data-preset="surge">Рост выпуска</button>
+        <button class="chip" data-preset="delay">Задержка</button>
+        <button class="chip" data-preset="shortage">Дефицит</button>
+        <button class="chip" data-preset="budget">Малый бюджет</button>
+      </div>
+      <div class="label">Остатки на складе</div>
+      <div id="stocks" class="stocks"></div>
+      <label class="field"><span>Модель Ollama</span><select id="model"><option value="">Автоматический выбор</option></select></label>
+      <button id="refresh" class="btn secondary full" type="button">Обновить модели</button>
+      <button id="run" class="btn full" type="button">Запустить автономный цикл</button>
+      <p class="hint">Обычно достаточно нажать одну кнопку. Система сама запускает аналитика, снабженца и координатора, а при необходимости — повторный раунд.</p>
+    </aside>
+
+    <section class="panel">
+      <div class="topline">
+        <h2 style="margin:0">Решение системы</h2>
+        <span id="status" class="state">Ожидание запуска</span>
+      </div>
+      <div id="empty" class="empty">Агенты ещё не запускались. Можно сразу начать с обычного сценария или выбрать один из тестов слева.</div>
+      <div id="results" hidden>
+        <div class="metrics">
+          <div class="metric"><span>Стоимость заявки</span><strong id="cost">—</strong></div>
+          <div class="metric"><span>Остаток бюджета</span><strong id="remaining">—</strong></div>
+          <div class="metric"><span>Позиций к закупке</span><strong id="count">—</strong></div>
+          <div class="metric"><span>Раундов согласования</span><strong id="rounds">—</strong></div>
+        </div>
+
+        <div class="label">Итог снабженца</div>
+        <div class="tablebox">
+          <table>
+            <thead><tr><th>Материал</th><th>Поставщик</th><th>Объём</th><th>Доставка</th><th>Сумма</th></tr></thead>
+            <tbody id="orders"></tbody>
+          </table>
+        </div>
+        <div id="issues" class="notice" hidden></div>
+
+        <div class="label">Позиция каждого агента</div>
+        <div id="agents" class="agentgrid"></div>
+
+        <div class="label">Журнал общения агентов</div>
+        <div id="messages" class="stream"></div>
+
+        <div class="actions">
+          <button id="approve" class="btn" type="button" disabled>Подтвердить заявку</button>
+          <button id="again" class="btn secondary" type="button">Пересчитать</button>
+        </div>
+        <div id="approval" class="notice good" hidden></div>
+
+        <div class="feedback">
+          <div class="label" style="margin-top:0">Обратная связь для обучения</div>
+          <p class="hint">Оцени работу агентов. Проверенные отзывы сохраняются локально и используются как примеры в похожих сценариях.</p>
+          <textarea id="comment" maxlength="500" placeholder="Что сработало хорошо или что нужно исправить?"></textarea>
+          <div class="actions">
+            <button id="good" class="btn secondary" type="button">Решение верное</button>
+            <button id="bad" class="btn ghost" type="button">Нужно исправить</button>
+          </div>
+        </div>
+      </div>
+      <p class="foot">Подтверждение действует только внутри симулятора. Реальные поставщики, счета и заказы не затрагиваются. Расчёты выполняются программой, а не генерируются языковой моделью.</p>
+    </section>
+  </div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+const byId = (id) => document.getElementById(id);
+let latestRun = null;
+let previousInputs = null;
+const number = (value) => new Intl.NumberFormat("ru-RU", {maximumFractionDigits:2}).format(value);
+const safe = (value) => String(value === undefined || value === null ? "" : value).replace(/[&<>"']/g, function(char) {
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char];
+});
+function toast(message) {
+  byId("toast").textContent = message;
+  byId("toast").style.display = "block";
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(function(){byId("toast").style.display = "none";}, 3200);
+}
+async function request(path, body) {
+  const options = body === undefined ? {} : {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  };
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Ошибка запроса.");
+  return data;
+}
+async function loadState() {
+  const state = await request("/api/state");
+  byId("daily").value = state.production.daily_units;
+  byId("budget").value = state.production.budget;
+  byId("delay").value = state.production.extra_delay_days;
+  byId("stocks").innerHTML = state.materials.map(function(item) {
+    return '<label class="stock"><span><strong>' + safe(item.name) + '</strong><small>' +
+      safe(item.unit) + '</small></span><input id="stock-' + safe(item.sku) +
+      '" type="number" min="0" step="any" value="' + item.stock + '"></label>';
+  }).join("");
+}
+async function loadModels() {
+  try {
+    const data = await request("/api/models");
+    const select = byId("model");
+    const previous = select.value;
+    select.innerHTML = '<option value="">Автоматический выбор</option>' +
+      data.models.map(function(model) {
+        return '<option value="' + safe(model) + '">' + safe(model) + '</option>';
+      }).join("");
+    if (data.models.includes(previous)) select.value = previous;
+    const active = data.available && data.models.length > 0;
+    byId("connection").textContent = active
+      ? "Ollama подключена · " + data.models.length + " моделей"
+      : "Локальный режим по правилам";
+    byId("connection").classList.toggle("online", active);
+    if (!active && data.error) byId("connection").title = data.error;
+  } catch (error) {
+    byId("connection").textContent = "Локальный режим по правилам";
+  }
+}
+function collectInputs() {
+  const stocks = {};
+  document.querySelectorAll("[id^='stock-']").forEach(function(input) {
+    stocks[input.id.slice(6)] = Number(input.value);
+  });
+  return {
+    daily_units:Number(byId("daily").value),
+    budget:Number(byId("budget").value),
+    extra_delay_days:Number(byId("delay").value),
+    stocks:stocks
+  };
+}
+function render(run) {
+  latestRun = run;
+  byId("empty").hidden = true;
+  byId("results").hidden = false;
+  const coordination = run.coordination;
+  byId("status").textContent = coordination.status === "READY_FOR_APPROVAL"
+    ? "Готово к подтверждению"
+    : coordination.status === "NO_PURCHASE_NEEDED" ? "Закупка не нужна" : "Нужна проверка";
+  byId("status").className = "state " + (coordination.can_approve ? "ready" :
+    coordination.status === "NEEDS_REVIEW" ? "bad" : "");
+  byId("cost").textContent = number(run.proposal.total_cost);
+  byId("remaining").textContent = number(run.proposal.budget_remaining);
+  byId("count").textContent = run.proposal.orders.length;
+  byId("rounds").textContent = run.rounds;
+
+  byId("orders").innerHTML = run.proposal.orders.map(function(item) {
+    return '<tr><td><strong>' + safe(item.material) + '</strong></td><td>' +
+      safe(item.supplier) + '</td><td>' + number(item.quantity) + ' ' +
+      safe(item.unit) + '</td><td>' + item.lead_time_days + ' дн.</td><td>' +
+      number(item.total_cost) + '</td></tr>';
+  }).join("");
+  if (!run.proposal.orders.length) {
+    byId("orders").innerHTML = '<tr><td colspan="5">Нет позиций для закупки.</td></tr>';
+  }
+
+  const issueList = coordination.issues || [];
+  const notices = issueList.concat(run.warnings || []);
+  byId("issues").hidden = notices.length === 0;
+  byId("issues").textContent = notices.join(" ");
+  byId("issues").className = "notice";
+
+  const agentNames = {
+    analyst:"Агент-аналитик",
+    supplier:"Агент-снабженец",
+    coordinator:"Агент-координатор"
+  };
+  byId("agents").innerHTML = Object.entries(run.agents).map(function(entry) {
+    const key = entry[0], agent = entry[1];
+    let note = agent.note;
+    if (typeof note === "object") note = note.summary || note.headline || JSON.stringify(note);
+    return '<article class="agent"><div class="agenthead"><span class="agentname">' +
+      safe(agentNames[key] || key) + '</span><span class="mode">' +
+      (agent.mode === "ollama" ? "Ollama" : "Rules") +
+      '</span></div><p>' + safe(note) + '</p></article>';
+  }).join("");
+
+  byId("messages").innerHTML = run.messages.map(function(message) {
+    let details = message.payload.summary || message.payload.instruction ||
+      message.payload.headline || message.payload.action || message.message_type;
+    if (message.payload.issues && message.payload.issues.length) {
+      details += " · " + message.payload.issues.join(" ");
+    }
+    return '<article class="message"><div class="messagehead"><span class="route">' +
+      safe(message.sender) + ' → ' + safe(message.recipient) +
+      '</span><span class="round">Раунд ' + message.round_number +
+      '</span></div><div class="subject">' + safe(message.subject) +
+      '</div><div class="detail">' + safe(details) + '</div></article>';
+  }).join("");
+
+  byId("approve").disabled = !coordination.can_approve || Boolean(run.approval);
+  byId("approval").hidden = !run.approval;
+  if (run.approval) byId("approval").textContent = run.approval.note;
+  byId("comment").value = "";
+}
+async function runCycle() {
+  const button = byId("run");
+  button.disabled = true;
+  button.textContent = "Агенты согласуют решение…";
+  try {
+    previousInputs = collectInputs();
+    const result = await request("/api/run", {
+      inputs:previousInputs,
+      model:byId("model").value || null
+    });
+    render(result);
+    toast("Автономный цикл завершён.");
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Запустить автономный цикл";
+  }
+}
+byId("run").addEventListener("click", runCycle);
+byId("again").addEventListener("click", runCycle);
+byId("refresh").addEventListener("click", loadModels);
+document.querySelectorAll("[data-preset]").forEach(function(button) {
+  button.addEventListener("click", function() {
+    const name = button.dataset.preset;
+    const presets = {
+      normal:{daily:120,budget:60000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},
+      surge:{daily:230,budget:90000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},
+      delay:{daily:120,budget:60000,delay:3,stocks:{steel:420,polymer:180,packaging:500}},
+      shortage:{daily:120,budget:60000,delay:0,stocks:{steel:80,polymer:180,packaging:500}},
+      budget:{daily:120,budget:15000,delay:0,stocks:{steel:420,polymer:180,packaging:500}}
+    };
+    const value = presets[name];
+    byId("daily").value = value.daily;
+    byId("budget").value = value.budget;
+    byId("delay").value = value.delay;
+    Object.keys(value.stocks).forEach(function(sku) {
+      const field = byId("stock-" + sku);
+      if (field) field.value = value.stocks[sku];
+    });
+  });
+});
+byId("approve").addEventListener("click", async function() {
+  if (!latestRun) return;
+  try {
+    const data = await request("/api/approve", {run_id:latestRun.run_id});
+    render(data.run);
+    toast("Заявка подтверждена в симуляторе.");
+  } catch (error) { toast(error.message); }
+});
+async function saveFeedback(rating) {
+  if (!latestRun) return;
+  try {
+    await request("/api/feedback", {
+      run_id:latestRun.run_id,
+      rating:rating,
+      comment:byId("comment").value
+    });
+    toast("Обратная связь сохранена.");
+  } catch (error) { toast(error.message); }
+}
+byId("good").addEventListener("click", function(){saveFeedback("good");});
+byId("bad").addEventListener("click", function(){saveFeedback("bad");});
+loadState().then(loadModels).catch(function(error){toast(error.message);});
+</script>
+</body>
+</html>

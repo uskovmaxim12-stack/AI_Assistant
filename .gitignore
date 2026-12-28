@@ -1,18 +1,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.ruff_cache/
 .venv/
 venv/
 .env
-*.log
-data/
-backups/
-dist/
-build/
-*.egg-info/
-
-# Locally supplied corpora and generated model artifacts
-datasets/raw/*
-datasets/processed/*
-checkpoints/
+.production_agents/
+feedback.jsonl
