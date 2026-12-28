@@ -226,6 +226,8 @@ class ProductionEngine:
                         "issues": coordinator_result["issues"],
                         "status": coordinator_result["status"],
                     },
+                    "llm_call_ms": coordinator_result.get("llm_call_ms", 0),
+                    "llm_error": coordinator_result.get("llm_error"),
                 },
             }
             run["messages"] = bus.history()
