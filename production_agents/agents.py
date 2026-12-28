@@ -5,7 +5,7 @@ from typing import Any
 
 from .domain import build_purchase_plan
 from .messaging import MessageBus
-from .ollama import OllamaClient, OllamaError
+from .ollama import AgentResponseError, OllamaClient
 
 
 ANALYST_PROMPT = (
@@ -39,7 +39,7 @@ COORDINATOR_PROMPT = (
 def _required_text(data: dict[str, Any], key: str, agent: str, limit: int = 420) -> str:
     value = data.get(key)
     if not isinstance(value, str) or not value.strip():
-        raise OllamaError(f"{agent}: модель не вернула обязательное поле {key}.")
+        raise AgentResponseError(f"{agent}: модель не вернула обязательное поле {key}.")
     return value.strip()[:limit]
 
 
@@ -88,11 +88,11 @@ class AnalystAgent:
         priorities = result.get("priority_skus")
         known_skus = {item["sku"] for item in analysis["materials"]}
         if not isinstance(risks, list) or not all(isinstance(value, str) for value in risks):
-            raise OllamaError("Аналитик: поле risks должно быть массивом строк.")
+            raise AgentResponseError("Аналитик: поле risks должно быть массивом строк.")
         if not isinstance(priorities, list) or not all(
             isinstance(value, str) and value in known_skus for value in priorities
         ):
-            raise OllamaError("Аналитик: поле priority_skus содержит неверный SKU.")
+            raise AgentResponseError("Аналитик: поле priority_skus содержит неверный SKU.")
         note = {
             "headline": headline,
             "risks": [value.strip()[:180] for value in risks[:5]],
@@ -191,26 +191,26 @@ class SupplierAgent:
         def absorb_choices(response: dict[str, Any], allowed_skus: set[str]) -> None:
             raw_choices = response.get("choices")
             if not isinstance(raw_choices, list):
-                raise OllamaError("Снабженец: поле choices должно быть массивом.")
+                raise AgentResponseError("Снабженец: поле choices должно быть массивом.")
             for item in raw_choices:
                 if not isinstance(item, dict):
-                    raise OllamaError("Снабженец: некорректный элемент choices.")
+                    raise AgentResponseError("Снабженец: некорректный элемент choices.")
                 sku = item.get("sku")
                 supplier = item.get("supplier")
                 if sku not in allowed_skus:
-                    raise OllamaError(
+                    raise AgentResponseError(
                         f"Снабженец вернул незапрошенный или повторный SKU: {sku}."
                     )
                 allowed_suppliers = {
                     option["supplier"] for option in options_by_sku[sku]
                 }
                 if supplier not in allowed_suppliers or sku in choices:
-                    raise OllamaError(
+                    raise AgentResponseError(
                         f"Снабженец выбрал недопустимого поставщика для {sku}."
                     )
                 reason = item.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
-                    raise OllamaError(
+                    raise AgentResponseError(
                         f"Снабженец не объяснил выбор для материала {sku}."
                     )
                 choices[sku] = supplier
@@ -263,7 +263,7 @@ class SupplierAgent:
                 f"{material_by_sku[sku]['name']} ({sku})"
                 for sku in sorted(missing)
             ]
-            raise OllamaError(
+            raise AgentResponseError(
                 "Снабженец не выбрал поставщика для позиций: "
                 + ", ".join(labels)
                 + f" даже после {self.MAX_MISSING_RETRIES} уточняющих запросов."
@@ -342,13 +342,13 @@ class CoordinatorAgent:
         decision = result.get("decision")
         revision_action = result.get("revision_action")
         if decision not in {"approve", "revise", "block"}:
-            raise OllamaError("Координатор: decision должен быть approve, revise или block.")
+            raise AgentResponseError("Координатор: decision должен быть approve, revise или block.")
         if revision_action not in {"budget_optimize", "resolve_supply_risk", "none"}:
-            raise OllamaError("Координатор: неверное значение revision_action.")
+            raise AgentResponseError("Координатор: неверное значение revision_action.")
         summary = _required_text(result, "summary", "Координатор")
         attention = result.get("attention")
         if not isinstance(attention, list) or not all(isinstance(value, str) for value in attention):
-            raise OllamaError("Координатор: поле attention должно быть массивом строк.")
+            raise AgentResponseError("Координатор: поле attention должно быть массивом строк.")
 
         if not validation["can_approve"] and decision == "approve":
             # Never let a model override a failed deterministic safety check.
