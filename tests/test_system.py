@@ -18,7 +18,7 @@ from production_agents.domain import (
 )
 from production_agents.engine import FeedbackMemory, ProductionEngine
 from production_agents.messaging import MessageBus
-from production_agents.ollama import OllamaError
+from production_agents.ollama import AgentResponseError, OllamaError
 
 
 ROOT = Path(__file__).parents[1]
@@ -115,13 +115,16 @@ class FakeOllama:
                     "supplier": selected["supplier"],
                     "reason": "Выбор тестовой модели среди разрешённых вариантов.",
                 })
-            if "missing_skus" not in user_payload:
-                omitted = self.omit_sku_always
-                if self.omit_sku_once and not self.omit_used:
-                    omitted = self.omit_sku_once
-                    self.omit_used = True
-                if omitted:
-                    choices = [item for item in choices if item["sku"] != omitted]
+            omitted = self.omit_sku_always
+            if (
+                "missing_skus" not in user_payload
+                and self.omit_sku_once
+                and not self.omit_used
+            ):
+                omitted = self.omit_sku_once
+                self.omit_used = True
+            if omitted:
+                choices = [item for item in choices if item["sku"] != omitted]
             if self.invalid_supplier and choices:
                 choices[0]["supplier"] = "UNKNOWN SUPPLIER"
             return {
@@ -362,6 +365,41 @@ class EngineTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
+    def test_run_endpoint_returns_502_when_agent_response_stays_incomplete(self):
+        from production_agents import app as app_module
+
+        previous_engine = app_module.ENGINE
+        with tempfile.TemporaryDirectory() as directory:
+            app_module.ENGINE = ProductionEngine(
+                ollama=FakeOllama(omit_sku_always="packaging"),
+                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), app_module.RequestHandler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                request = Request(
+                    f"http://127.0.0.1:{server.server_port}/api/run",
+                    data=json.dumps({
+                        "inputs": {},
+                        "model": "test-model:latest",
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as raised:
+                    urlopen(request, timeout=5)
+                self.assertEqual(raised.exception.code, 502)
+                payload = json.loads(raised.exception.read().decode("utf-8"))
+                self.assertEqual(payload["code"], "AGENT_RESPONSE_INVALID")
+                self.assertIn("packaging", payload["error"])
+                self.assertNotIn("result", payload)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                app_module.ENGINE = previous_engine
+
     def test_run_endpoint_returns_503_when_ollama_is_unavailable(self):
         from production_agents import app as app_module
 
