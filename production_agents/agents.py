@@ -1,4 +1,4 @@
-"""Specialized LLM agents. Business arithmetic and hard constraints stay deterministic."""
+"""Company-neutral LLM agents for stock analysis and procurement."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,33 +10,37 @@ from .ollama import AgentResponseError, OllamaClient
 
 ANALYST_PROMPT = (
     "Ты автономный агент-аналитик производственного склада. "
-    "Изучи переданные расчёты и историю сообщений. Определи приоритеты и риски. "
-    "Не придумывай и не пересчитывай числа. Передай снабженцу короткий деловой отчёт. "
-    "Верни JSON с полями headline (строка), risks (массив строк), "
-    "priority_skus (массив SKU из входных данных), handoff (строка)."
+    "Проанализируй переданный прогноз по всем материалам, план производства, "
+    "остатки, страховой запас и историю расхода. Найди дефициты, избыточные запасы, "
+    "риск остановки производства и ошибки исходных данных. Приоритизируй только реальные "
+    "материалы из входных данных. Не выдумывай факты и не пересчитывай числа. "
+    "Передай снабженцу понятные выводы. Верни JSON: headline (строка), "
+    "risks (массив строк), priority_material_ids (массив id), "
+    "observations (массив строк), handoff (строка)."
 )
 
 SUPPLIER_PROMPT = (
-    "Ты автономный агент-снабженец. Используй отчёт аналитика и проверенные варианты "
-    "поставщиков. Самостоятельно выбери ровно одного поставщика для каждого SKU, у которого "
-    "есть eligible_options. Выбирай только точное имя из вариантов этого SKU. "
-    "Не меняй объём, цену, срок и единицы: они рассчитаны программой. "
-    "Учитывай запрос координатора и при budget_optimize минимизируй стоимость. "
-    "Верни JSON: choices — массив объектов {sku, supplier, reason}; summary — строка. "
-    "Если допустимых вариантов нет, choices должен быть пустым массивом."
+    "Ты автономный агент по снабжению. Ты получаешь отчёт аналитика и проверенные "
+    "коммерческие предложения поставщиков для каждого материала. Выбери ровно одно "
+    "предложение для каждого material_id из required_materials. Выбирай только точный "
+    "offer_id из вариантов этого материала. Учитывай цену, срок, надёжность, MOQ, размер "
+    "упаковки, доступное количество и замечания координатора. Не меняй расчётные объёмы, "
+    "цены и сроки. Не пропускай материалы. Верни JSON: choices — массив объектов "
+    "{material_id, offer_id, reason}; summary — строка. Не придумывай поставщиков и offer_id."
 )
 
 COORDINATOR_PROMPT = (
-    "Ты автономный агент-координатор. Прочитай отчёты аналитика и снабженца, проект заявки "
-    "и независимую проверку программы. Самостоятельно реши: approve, revise или block. "
+    "Ты автономный агент-координатор. Ты получаешь прогноз аналитика, выбор снабженца "
+    "и независимую проверку ограничений программой. Проверь обоснованность предложения, "
+    "сроки, полноту, риски, бюджет и конфликты. Прими решение approve, revise или block. "
     "Никогда не разрешай подтверждение, если independent_validation.can_approve=false. "
-    "Если есть устранимые замечания, выбери revise и revision_action: budget_optimize "
-    "или resolve_supply_risk. Если всё безопасно и проверка пройдена — approve. "
-    "Верни JSON: decision, revision_action (или none), summary, attention (массив строк)."
+    "При устранимых проблемах выбери revise и действие budget_optimize или resolve_supply_risk. "
+    "Если заявка безопасна и проверка пройдена — approve. Верни JSON: decision, "
+    "revision_action (или none), summary, attention (массив строк)."
 )
 
 
-def _required_text(data: dict[str, Any], key: str, agent: str, limit: int = 420) -> str:
+def _required_text(data: dict[str, Any], key: str, agent: str, limit: int = 500) -> str:
     value = data.get(key)
     if not isinstance(value, str) or not value.strip():
         raise AgentResponseError(f"{agent}: модель не вернула обязательное поле {key}.")
@@ -60,15 +64,20 @@ class AnalystAgent:
     ) -> dict[str, Any]:
         compact = [
             {
+                "material_id": item["material_id"],
                 "sku": item["sku"],
                 "name": item["name"],
-                "stock": item["stock"],
-                "daily_need": item["daily_need"],
+                "unit": item["unit"],
+                "current_stock": item["stock"],
+                "planned_demand": item["planned_demand"],
+                "recent_consumption_30d": item["recent_consumption_30d"],
+                "daily_demand_forecast": item["daily_demand"],
+                "safety_buffer": item["safety_buffer"],
+                "required_purchase_quantity": item["required_quantity"],
                 "days_until_empty": item["days_until_empty"],
                 "needs_order": item["needs_order"],
-                "eligible_suppliers": [
-                    option["supplier"] for option in item["eligible_options"]
-                ],
+                "available_supplier_options": len(item["eligible_options"]),
+                "linked_products": item["linked_products"],
             }
             for item in analysis["materials"]
         ]
@@ -76,8 +85,12 @@ class AnalystAgent:
             model,
             ANALYST_PROMPT,
             {
-                "inventory": compact,
-                "previous_messages": messages[-8:],
+                "company": analysis["company"],
+                "as_of": analysis["as_of"],
+                "planning_horizon_days": analysis["horizon_days"],
+                "active_production_orders": analysis["active_production_orders"],
+                "materials": compact,
+                "previous_messages": messages[-10:],
                 "reviewed_examples": examples,
                 "round": round_number,
             },
@@ -85,25 +98,31 @@ class AnalystAgent:
         headline = _required_text(result, "headline", "Аналитик")
         handoff = _required_text(result, "handoff", "Аналитик")
         risks = result.get("risks")
-        priorities = result.get("priority_skus")
-        known_skus = {item["sku"] for item in analysis["materials"]}
+        priorities = result.get("priority_material_ids")
+        observations = result.get("observations")
+        known_ids = {item["material_id"] for item in analysis["materials"]}
         if not isinstance(risks, list) or not all(isinstance(value, str) for value in risks):
-            raise AgentResponseError("Аналитик: поле risks должно быть массивом строк.")
+            raise AgentResponseError("Аналитик: risks должен быть массивом строк.")
         if not isinstance(priorities, list) or not all(
-            isinstance(value, str) and value in known_skus for value in priorities
+            isinstance(value, str) and value in known_ids for value in priorities
         ):
-            raise AgentResponseError("Аналитик: поле priority_skus содержит неверный SKU.")
+            raise AgentResponseError("Аналитик: priority_material_ids содержит неизвестный id.")
+        if not isinstance(observations, list) or not all(
+            isinstance(value, str) for value in observations
+        ):
+            raise AgentResponseError("Аналитик: observations должен быть массивом строк.")
         note = {
             "headline": headline,
-            "risks": [value.strip()[:180] for value in risks[:5]],
-            "priority_skus": list(dict.fromkeys(priorities))[:10],
+            "risks": [value.strip()[:220] for value in risks[:8]],
+            "priority_material_ids": list(dict.fromkeys(priorities))[:30],
+            "observations": [value.strip()[:220] for value in observations[:8]],
             "handoff": handoff,
         }
         bus.send(
             self.name,
             "procurement",
             "analysis_report",
-            "Аналитик передал результаты проверки склада",
+            "Аналитик передал прогноз склада и риски",
             note,
             round_number,
         )
@@ -140,133 +159,111 @@ class SupplierAgent:
             if message.message_type == "revision_request"
         ]
         revision = revision_messages[-1] if revision_messages else {}
-        material_by_sku = {
-            item["sku"]: item
+        materials = {item["material_id"]: item for item in analysis["materials"]}
+        options_by_material = {
+            item["material_id"]: item["eligible_options"]
             for item in analysis["materials"]
+            if item["needs_order"] and item["eligible_options"]
         }
-        options_by_sku = {
-            item["sku"]: item["eligible_options"]
-            for item in analysis["materials"]
-            if item["eligible_options"]
-        }
-        eligible_payload = {
-            sku: [
-                {
-                    "supplier": option["supplier"],
-                    "lead_time_days": option["lead_time_days"],
-                    "unit_price": option["unit_price"],
-                    "quantity": option["quantity"],
-                    "total_cost": option["total_cost"],
-                    "reliability": option["reliability"],
-                }
-                for option in options
-            ]
-            for sku, options in options_by_sku.items()
-        }
-        material_payload = {
-            sku: {
-                "name": material_by_sku[sku]["name"],
-                "unit": material_by_sku[sku]["unit"],
-                "stock": material_by_sku[sku]["stock"],
+        required_materials = {
+            material_id: {
+                "sku": materials[material_id]["sku"],
+                "name": materials[material_id]["name"],
+                "unit": materials[material_id]["unit"],
+                "required_quantity": materials[material_id]["required_quantity"],
+                "options": [
+                    {
+                        "offer_id": option["offer_id"],
+                        "supplier_id": option["supplier_id"],
+                        "supplier": option["supplier"],
+                        "quantity": option["quantity"],
+                        "unit_price": option["unit_price"],
+                        "currency": option["currency"],
+                        "total_cost": option["total_cost"],
+                        "lead_time_days": option["lead_time_days"],
+                        "reliability": option["reliability"],
+                        "min_order_qty": option["min_order_qty"],
+                        "pack_size": option["pack_size"],
+                        "max_quantity": option["max_quantity"],
+                    }
+                    for option in options_by_material[material_id]
+                ],
             }
-            for sku in options_by_sku
+            for material_id in options_by_material
         }
+
         base_payload = {
-            "task": "select_one_supplier_for_every_required_sku",
-            "required_skus": list(options_by_sku),
-            "materials": material_payload,
-            "analyst_reports": analyst_messages[-2:],
+            "task": "select_supplier_offer_for_each_required_material",
+            "required_materials": required_materials,
+            "analyst_reports": analyst_messages[-3:],
             "coordinator_revision": revision,
-            "revision_round": round_number,
             "reviewed_examples": examples or [],
-            "eligible_options": eligible_payload,
+            "round": round_number,
         }
         result = self.ollama.chat_json(model, SUPPLIER_PROMPT, base_payload)
         total_call_ms = self.ollama.last_call_ms
         summary = _required_text(result, "summary", "Снабженец")
-
         choices: dict[str, str] = {}
         reasoning: dict[str, str] = {}
 
-        def absorb_choices(response: dict[str, Any], allowed_skus: set[str]) -> None:
-            raw_choices = response.get("choices")
-            if not isinstance(raw_choices, list):
-                raise AgentResponseError("Снабженец: поле choices должно быть массивом.")
-            for item in raw_choices:
-                if not isinstance(item, dict):
-                    raise AgentResponseError("Снабженец: некорректный элемент choices.")
-                sku = item.get("sku")
-                supplier = item.get("supplier")
-                if sku not in allowed_skus:
+        def absorb(response: dict[str, Any], expected: set[str]) -> None:
+            rows = response.get("choices")
+            if not isinstance(rows, list):
+                raise AgentResponseError("Снабженец: choices должен быть массивом.")
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise AgentResponseError("Снабженец вернул некорректный выбор.")
+                material_id = row.get("material_id")
+                offer_id = row.get("offer_id")
+                if material_id not in expected or material_id in choices:
+                    raise AgentResponseError("Снабженец вернул лишний или повторный материал.")
+                allowed = {item["offer_id"] for item in options_by_material[material_id]}
+                if offer_id not in allowed:
                     raise AgentResponseError(
-                        f"Снабженец вернул незапрошенный или повторный SKU: {sku}."
+                        f"Снабженец выбрал неизвестное предложение для {materials[material_id]['name']}."
                     )
-                allowed_suppliers = {
-                    option["supplier"] for option in options_by_sku[sku]
-                }
-                if supplier not in allowed_suppliers or sku in choices:
-                    raise AgentResponseError(
-                        f"Снабженец выбрал недопустимого поставщика для {sku}."
-                    )
-                reason = item.get("reason")
+                reason = row.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     raise AgentResponseError(
-                        f"Снабженец не объяснил выбор для материала {sku}."
+                        f"Снабженец не объяснил выбор для {materials[material_id]['name']}."
                     )
-                choices[sku] = supplier
-                reasoning[sku] = reason.strip()[:200]
+                choices[material_id] = offer_id
+                reasoning[material_id] = reason.strip()[:240]
 
-        absorb_choices(result, set(options_by_sku))
-        missing = set(options_by_sku) - set(choices)
-
-        # A small local model may omit an item in a long JSON response. Ask the
-        # same LLM agent to complete only the missing SKUs; never choose for it.
+        absorb(result, set(options_by_material))
+        missing = set(options_by_material) - set(choices)
         retries = 0
         while missing and retries < self.MAX_MISSING_RETRIES:
             retries += 1
             missing_payload = {
-                sku: {
-                    "name": material_by_sku[sku]["name"],
-                    "unit": material_by_sku[sku]["unit"],
-                    "stock": material_by_sku[sku]["stock"],
-                    "eligible_options": eligible_payload[sku],
-                }
-                for sku in sorted(missing)
-            }
-            repair_payload = {
-                "task": "complete_missing_supplier_choices_only",
-                "instruction": (
-                    "Предыдущий ответ был неполным. Ты пропустил обязательные позиции. "
-                    "Сейчас выбери ровно по одному поставщику ТОЛЬКО для каждого SKU из "
-                    "missing_skus. Не повторяй уже выбранные позиции. Используй точные "
-                    "названия из eligible_options. Верни JSON с choices и reason. "
-                    "Не пропускай ни одного SKU из списка."
-                ),
-                "missing_skus": missing_payload,
-                "already_selected": choices,
-                "previous_summary": summary,
-                "analyst_reports": analyst_messages[-2:],
-                "coordinator_revision": revision,
-                "revision_round": round_number,
+                material_id: required_materials[material_id]
+                for material_id in sorted(missing)
             }
             result = self.ollama.chat_json(
                 model,
                 SUPPLIER_PROMPT,
-                repair_payload,
+                {
+                    "task": "complete_missing_material_selections",
+                    "instruction": (
+                        "Предыдущий ответ неполный. Выбери предложение только для каждого "
+                        "material_id из missing_materials. Не повторяй уже выбранные материалы. "
+                        "Используй только offer_id из options. Верни choices и reason."
+                    ),
+                    "missing_materials": missing_payload,
+                    "already_selected": choices,
+                    "coordinator_revision": revision,
+                    "round": round_number,
+                },
             )
             total_call_ms += self.ollama.last_call_ms
-            absorb_choices(result, set(missing))
-            missing = set(options_by_sku) - set(choices)
+            absorb(result, set(missing))
+            missing = set(options_by_material) - set(choices)
 
         if missing:
-            labels = [
-                f"{material_by_sku[sku]['name']} ({sku})"
-                for sku in sorted(missing)
-            ]
+            labels = [materials[key]["name"] for key in sorted(missing)]
             raise AgentResponseError(
-                "Снабженец не выбрал поставщика для позиций: "
+                "Снабженец не завершил выбор предложений для: "
                 + ", ".join(labels)
-                + f" даже после {self.MAX_MISSING_RETRIES} уточняющих запросов."
             )
 
         proposal = build_purchase_plan(analysis, choices)
@@ -274,23 +271,23 @@ class SupplierAgent:
             "choices": choices,
             "reasoning": reasoning,
             "summary": summary,
-            "revision_round": round_number,
             "completion_retries": retries,
+            "revision_round": round_number,
         }
         bus.send(
             self.name,
             "coordinator",
             "purchase_proposal",
-            "Снабженец передал проект заявки на проверку",
+            "Снабженец передал проект закупки на независимую проверку",
             {
                 "choices": choices,
-                "total_cost": proposal["total_cost"],
                 "orders": proposal["orders"],
                 "unfulfilled": proposal["unfulfilled"],
+                "total_cost": proposal["total_cost"],
+                "currency": proposal["currency"],
                 "reasoning": reasoning,
                 "summary": summary,
                 "revision_round": round_number,
-                "completion_retries": retries,
             },
             round_number,
         )
@@ -344,19 +341,15 @@ class CoordinatorAgent:
         if decision not in {"approve", "revise", "block"}:
             raise AgentResponseError("Координатор: decision должен быть approve, revise или block.")
         if revision_action not in {"budget_optimize", "resolve_supply_risk", "none"}:
-            raise AgentResponseError("Координатор: неверное значение revision_action.")
+            raise AgentResponseError("Координатор: неверное revision_action.")
         summary = _required_text(result, "summary", "Координатор")
         attention = result.get("attention")
-        if not isinstance(attention, list) or not all(isinstance(value, str) for value in attention):
-            raise AgentResponseError("Координатор: поле attention должно быть массивом строк.")
+        if not isinstance(attention, list) or not all(isinstance(item, str) for item in attention):
+            raise AgentResponseError("Координатор: attention должен быть массивом строк.")
 
         if not validation["can_approve"] and decision == "approve":
-            # Never let a model override a failed deterministic safety check.
             effective_decision = "revise" if can_request_revision else "block"
-            summary = (
-                "Независимая проверка заблокировала заявку. "
-                "Перед подтверждением требуется устранить замечания."
-            )
+            summary = "Независимая проверка не разрешила подтверждение; требуется пересмотр."
         elif decision == "revise" and not can_request_revision:
             effective_decision = "block"
         else:
@@ -364,22 +357,23 @@ class CoordinatorAgent:
         can_approve = bool(validation["can_approve"]) and effective_decision == "approve"
         issues = list(validation["issues"])
         if validation["can_approve"] and effective_decision == "block":
-            issues.append("Координатор заблокировал заявку для дополнительной проверки.")
+            issues.append("Координатор заблокировал заявку.")
         if validation["can_approve"] and effective_decision == "revise":
-            issues.append("Координатор запросил дополнительный пересмотр заявки.")
+            issues.append("Координатор запросил дополнительный пересмотр.")
 
+        status = (
+            "NO_PURCHASE_NEEDED"
+            if validation["status"] == "NO_PURCHASE_NEEDED" and effective_decision == "approve"
+            else "READY_FOR_APPROVAL" if can_approve
+            else "NEEDS_REVIEW"
+        )
         review = {
             **validation,
-            "status": (
-                "NO_PURCHASE_NEEDED"
-                if validation["status"] == "NO_PURCHASE_NEEDED" and decision != "block"
-                else "READY_FOR_APPROVAL" if can_approve
-                else "NEEDS_REVIEW"
-            ),
+            "status": status,
             "can_approve": can_approve,
             "issues": issues,
             "summary": summary,
-            "attention": attention[:6],
+            "attention": attention[:8],
             "decision": effective_decision,
             "revision_action": revision_action,
             "round": round_number,
@@ -387,15 +381,11 @@ class CoordinatorAgent:
             "llm_call_ms": self.ollama.last_call_ms,
             "llm_error": None,
         }
-
-        if can_approve or review["status"] == "NO_PURCHASE_NEEDED":
+        if can_approve or status == "NO_PURCHASE_NEEDED":
             bus.send(
-                self.name,
-                "human",
+                self.name, "human",
                 "approval_ready" if can_approve else "no_order_required",
-                "Результат проверки координатора",
-                review,
-                round_number,
+                "Координатор завершил проверку", review, round_number,
             )
         elif effective_decision == "revise" and can_request_revision:
             action = revision_action
@@ -409,34 +399,22 @@ class CoordinatorAgent:
                 "action": action,
                 "issues": issues,
                 "instruction": (
-                    "Повторно выбери поставщиков и минимизируй итоговую стоимость."
+                    "Пересмотри выбор поставщиков и предложи минимально затратный безопасный вариант."
                     if action == "budget_optimize"
-                    else "Проверь альтернативные варианты поставки, не нарушая сроки и мощности."
+                    else "Пересмотри поставщиков и сроки, не нарушая ограничения."
                 ),
             }
             bus.send(
-                self.name,
-                "procurement",
-                "revision_request",
-                "Координатор запросил пересмотр заявки",
-                request,
-                round_number,
+                self.name, "procurement", "revision_request",
+                "Координатор запросил пересмотр закупки", request, round_number,
             )
             bus.send(
-                self.name,
-                "analyst",
-                "risk_feedback",
-                "Координатор передал замечания по рискам",
-                request,
-                round_number,
+                self.name, "analyst", "risk_feedback",
+                "Координатор передал замечания аналитику", request, round_number,
             )
         else:
             bus.send(
-                self.name,
-                "human",
-                "final_review_blocked",
-                "Координатор завершил согласование с замечаниями",
-                review,
-                round_number,
+                self.name, "human", "final_review_blocked",
+                "Координатор заблокировал заявку", review, round_number,
             )
         return review
