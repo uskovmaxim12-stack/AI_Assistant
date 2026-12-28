@@ -17,7 +17,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Compile Python
         run: python -m compileall -q production_agents tests main.py
-      - name: Run test suite
+      - name: Run backend test suite
         run: python -m unittest discover -s tests -v
+      - name: Install browser DOM test dependency
+        run: npm install --no-save --no-package-lock jsdom@26
+      - name: Run UI interaction smoke test
+        run: node tests/ui_smoke.cjs
