@@ -274,11 +274,14 @@ class CoordinatorAgent:
         if not isinstance(attention, list) or not all(isinstance(value, str) for value in attention):
             raise OllamaError("Координатор: поле attention должно быть массивом строк.")
 
-        can_approve = bool(validation["can_approve"]) and decision == "approve"
+        effective_decision = (
+            "block" if decision == "revise" and not can_request_revision else decision
+        )
+        can_approve = bool(validation["can_approve"]) and effective_decision == "approve"
         issues = list(validation["issues"])
-        if validation["can_approve"] and decision == "block":
+        if validation["can_approve"] and effective_decision == "block":
             issues.append("Координатор заблокировал заявку для дополнительной проверки.")
-        if validation["can_approve"] and decision == "revise":
+        if validation["can_approve"] and effective_decision == "revise":
             issues.append("Координатор запросил дополнительный пересмотр заявки.")
 
         review = {
@@ -293,7 +296,7 @@ class CoordinatorAgent:
             "issues": issues,
             "summary": summary,
             "attention": attention[:6],
-            "decision": decision,
+            "decision": effective_decision,
             "revision_action": revision_action,
             "round": round_number,
             "mode": "ollama",
@@ -310,7 +313,7 @@ class CoordinatorAgent:
                 review,
                 round_number,
             )
-        elif decision == "revise" and can_request_revision:
+        elif effective_decision == "revise" and can_request_revision:
             action = revision_action
             if action == "none":
                 action = (
