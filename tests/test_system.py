@@ -61,11 +61,17 @@ class FakeOllama:
         always_revise: bool = False,
         invalid_supplier: bool = False,
         approve_when_blocked: bool = False,
+        omit_sku_once: str | None = None,
+        omit_sku_always: str | None = None,
     ):
         self.fail_on = fail_on
         self.always_revise = always_revise
         self.invalid_supplier = invalid_supplier
         self.approve_when_blocked = approve_when_blocked
+        self.omit_sku_once = omit_sku_once
+        self.omit_sku_always = omit_sku_always
+        self.omit_used = False
+        self.supplier_payloads: list[dict] = []
         self.calls: list[str] = []
         self.last_call_ms = 2
 
@@ -86,8 +92,16 @@ class FakeOllama:
                 "handoff": "Передаю проверенные варианты снабженцу.",
             }
         if system == SUPPLIER_PROMPT:
+            self.supplier_payloads.append(user_payload)
+            if "missing_skus" in user_payload:
+                options_by_sku = {
+                    sku: item["eligible_options"]
+                    for sku, item in user_payload["missing_skus"].items()
+                }
+            else:
+                options_by_sku = user_payload["eligible_options"]
             choices = []
-            for sku, options in user_payload["eligible_options"].items():
+            for sku, options in options_by_sku.items():
                 selected = min(
                     options,
                     key=lambda item: (
@@ -101,6 +115,13 @@ class FakeOllama:
                     "supplier": selected["supplier"],
                     "reason": "Выбор тестовой модели среди разрешённых вариантов.",
                 })
+            if "missing_skus" not in user_payload:
+                omitted = self.omit_sku_always
+                if self.omit_sku_once and not self.omit_used:
+                    omitted = self.omit_sku_once
+                    self.omit_used = True
+                if omitted:
+                    choices = [item for item in choices if item["sku"] != omitted]
             if self.invalid_supplier and choices:
                 choices[0]["supplier"] = "UNKNOWN SUPPLIER"
             return {
@@ -247,6 +268,34 @@ class EngineTests(unittest.TestCase):
                         engine.run({})
                     self.assertIsNone(engine.latest_run)
                     self.assertIn(failing_prompt, model.calls)
+
+    def test_supplier_repairs_an_omitted_sku_with_a_second_ollama_call(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama(omit_sku_once="packaging")
+            engine = self.make_engine(model, directory)
+            run = engine.run({})
+
+            self.assertEqual(len(model.supplier_payloads), 2)
+            self.assertEqual(
+                set(run["agents"]["supplier"]["note"]["choices"]),
+                {"steel", "polymer", "packaging"},
+            )
+            self.assertEqual(
+                run["agents"]["supplier"]["note"]["completion_retries"], 1
+            )
+            self.assertTrue(any(
+                order["sku"] == "packaging" for order in run["proposal"]["orders"]
+            ))
+            self.assertEqual(run["agents"]["supplier"]["llm_call_ms"], 4)
+
+    def test_supplier_still_fails_if_retry_does_not_return_missing_sku(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama(omit_sku_always="packaging")
+            engine = self.make_engine(model, directory)
+            with self.assertRaisesRegex(OllamaError, "packaging"):
+                engine.run({})
+            self.assertEqual(len(model.supplier_payloads), 3)
+            self.assertIsNone(engine.latest_run)
 
     def test_supplier_cannot_fall_back_to_an_unverified_choice(self):
         with tempfile.TemporaryDirectory() as directory:
