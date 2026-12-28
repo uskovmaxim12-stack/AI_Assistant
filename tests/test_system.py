@@ -60,10 +60,12 @@ class FakeOllama:
         fail_on: str | None = None,
         always_revise: bool = False,
         invalid_supplier: bool = False,
+        approve_when_blocked: bool = False,
     ):
         self.fail_on = fail_on
         self.always_revise = always_revise
         self.invalid_supplier = invalid_supplier
+        self.approve_when_blocked = approve_when_blocked
         self.calls: list[str] = []
         self.last_call_ms = 2
 
@@ -108,9 +110,9 @@ class FakeOllama:
         if system == COORDINATOR_PROMPT:
             validation = user_payload["independent_validation"]
             decision = (
-                "revise"
-                if self.always_revise or not validation["can_approve"]
-                else "approve"
+                "approve" if self.approve_when_blocked else
+                "revise" if self.always_revise or not validation["can_approve"] else
+                "approve"
             )
             if any("Бюджет превышен" in issue for issue in validation["issues"]):
                 action = "budget_optimize"
@@ -272,6 +274,20 @@ class EngineTests(unittest.TestCase):
                 for item in run["messages"]
             ))
             self.assertFalse(run["coordination"]["can_approve"])
+
+    def test_coordinator_cannot_override_failed_validator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama(approve_when_blocked=True)
+            engine = self.make_engine(model, directory)
+            run = engine.run({"budget": 1000})
+
+            self.assertFalse(run["coordination"]["can_approve"])
+            self.assertEqual(run["coordination"]["status"], "NEEDS_REVIEW")
+            self.assertEqual(run["rounds"], 3)
+            self.assertTrue(any(
+                item["message_type"] == "final_review_blocked"
+                for item in run["messages"]
+            ))
 
     def test_human_approval_is_required_and_only_simulated(self):
         with tempfile.TemporaryDirectory() as directory:
