@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101311">
+<meta name="theme-color" content="#08090c">
 <title>Production Agents — управление запасами</title>
 <style>
 :root{color-scheme:dark;--bg:#08090c;--sidebar:#0c0e12;--panel:#12151b;--panel-raised:#171b22;--line:#282e38;--line-strong:#39424f;--text:#f2f4f7;--muted:#9aa3b0;--muted-2:#737d8b;--accent:#58d4cc;--accent-ink:#061313;--accent-soft:#14292b;--red:#f08d91;--red-soft:#302024;--amber:#e5ba72;--amber-soft:#30291d;--blue:#8eb8ff;--blue-soft:#1d2a3d;--radius:18px;--shadow:0 18px 55px #0006}
@@ -212,7 +212,7 @@ const definitions={
  bom:{title:"Норма расхода сырья",section:"bom",fields:[field("product_id","Готовое изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("quantity_per_unit","Количество сырья на одну единицу изделия","number",{min:0.000001,step:"any"})]},
  production_order:{title:"Задание производственного плана",section:"production_orders",fields:[field("product_id","Изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("quantity","План выпуска","number",{min:0.000001,step:"any"}),field("planned_date","Дата выпуска","date",{value:today()}),field("status","Статус","select",{value:"planned",options:()=>[["planned","Запланировано"],["in_progress","В работе"],["completed","Выполнено"],["cancelled","Отменено"]]}),field("reference","Номер производственного задания","text",{full:true,optional:true})]},
  supplier:{title:"Новый поставщик",section:"suppliers",fields:[field("name","Название поставщика"),field("contact","Контакт / телефон / почта","text",{optional:true}),field("notes","Примечание","text",{full:true,optional:true})]},
- offer:{title:"Предложение поставщика",section:"offers",fields:[field("supplier_id","Поставщик","select",{options:()=>workspace.suppliers.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("unit_price","Цена за единицу","number",{min:0,step:"any"}),field("currency","Валюта","text",{value:workspace.company.currency||"RUB"}),field("lead_time_days","Срок поставки, дней","number",{min:1,step:1}),field("min_order_qty","Минимальный объём заказа","number",{min:0,step:"any",value:0}),field("pack_size","Размер упаковки","number",{min:0.000001,step:"any",value:1}),field("max_quantity","Доступный / максимальный объём","number",{min:0,step:"any",value:1000000000}),field("reliability","Надёжность, %","number",{min:0,max:100,step:"any",value:95})]}
+ offer:{title:"Предложение поставщика",section:"offers",fields:[field("supplier_id","Поставщик","select",{options:()=>workspace.suppliers.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("unit_price","Цена за единицу","number",{min:0,step:"any"}),field("currency","Валюта","text",{value:()=>workspace?.company?.currency||"RUB"}),field("lead_time_days","Срок поставки, дней","number",{min:1,step:1}),field("min_order_qty","Минимальный объём заказа","number",{min:0,step:"any",value:0}),field("pack_size","Размер упаковки","number",{min:0.000001,step:"any",value:1}),field("max_quantity","Доступный / максимальный объём","number",{min:0,step:"any",value:1000000000}),field("reliability","Надёжность, %","number",{min:0,max:100,step:"any",value:95})]}
 };
 let currentForm=null, editingId=null;
 function openForm(type,row=null){
@@ -221,7 +221,8 @@ function openForm(type,row=null){
  for(const f of def.fields){if(f.type==="select"&&!f.options().length){showToast("Сначала заполните связанные справочники.");return}}
  currentForm=type;$("modalTitle").textContent=def.title+(row?" · изменение":"");
  $("modalFields").innerHTML=def.fields.map(f=>{let control="";
- const value=row&&row[f.name]!==undefined?row[f.name]:f.value;
+ const defaultValue=typeof f.value==="function"?f.value():f.value;
+ const value=row&&row[f.name]!==undefined?row[f.name]:defaultValue;
  if(f.type==="select"){control='<select name="'+f.name+'" required>'+f.options().map(([v,t])=>'<option value="'+esc(v)+'" '+(String(v)===String(value)?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select>'}
  else control='<input name="'+f.name+'" type="'+f.type+'" '+(f.min!==undefined?'min="'+f.min+'"':"")+' '+(f.max!==undefined?'max="'+f.max+'"':"")+' '+(f.step?'step="'+f.step+'"':"")+' '+(value!==undefined?'value="'+esc(value)+'"':"")+' '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'"':"")+' '+(!f.optional?"required":"")+'>';
  return '<div class="field '+(f.full?"full":"")+'"><label>'+f.label+'</label>'+control+'</div>'}).join("");
