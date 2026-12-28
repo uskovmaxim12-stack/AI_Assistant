@@ -275,6 +275,7 @@ class CoordinatorAgent:
         model: str | None,
         round_number: int,
         examples: list[dict[str, Any]] | None = None,
+        can_request_revision: bool = True,
     ) -> dict[str, Any]:
         analyst_reports = [
             message.payload for message in bus.inbox(self.name)
@@ -326,7 +327,7 @@ class CoordinatorAgent:
                 review,
                 round_number,
             )
-        else:
+        elif can_request_revision:
             action = (
                 "budget_optimize"
                 if any("Бюджет превышен" in issue for issue in validation["issues"])
@@ -355,6 +356,15 @@ class CoordinatorAgent:
                 "risk_feedback",
                 "Координатор передал замечания по рискам",
                 request,
+                round_number,
+            )
+        else:
+            bus.send(
+                self.name,
+                "human",
+                "final_review_blocked",
+                "Координатор завершил согласование с замечаниями",
+                review,
                 round_number,
             )
 
