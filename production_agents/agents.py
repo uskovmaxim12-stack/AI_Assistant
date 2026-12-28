@@ -117,6 +117,7 @@ class AnalystAgent:
 
 class SupplierAgent:
     name = "procurement"
+    MAX_MISSING_RETRIES = 2
 
     def __init__(self, ollama: OllamaClient) -> None:
         self.ollama = ollama
@@ -139,6 +140,10 @@ class SupplierAgent:
             if message.message_type == "revision_request"
         ]
         revision = revision_messages[-1] if revision_messages else {}
+        material_by_sku = {
+            item["sku"]: item
+            for item in analysis["materials"]
+        }
         options_by_sku = {
             item["sku"]: item["eligible_options"]
             for item in analysis["materials"]
@@ -158,49 +163,119 @@ class SupplierAgent:
             ]
             for sku, options in options_by_sku.items()
         }
-        result = self.ollama.chat_json(
-            model,
-            SUPPLIER_PROMPT,
-            {
+        material_payload = {
+            sku: {
+                "name": material_by_sku[sku]["name"],
+                "unit": material_by_sku[sku]["unit"],
+                "stock": material_by_sku[sku]["stock"],
+            }
+            for sku in options_by_sku
+        }
+        base_payload = {
+            "task": "select_one_supplier_for_every_required_sku",
+            "required_skus": list(options_by_sku),
+            "materials": material_payload,
+            "analyst_reports": analyst_messages[-2:],
+            "coordinator_revision": revision,
+            "revision_round": round_number,
+            "reviewed_examples": examples or [],
+            "eligible_options": eligible_payload,
+        }
+        result = self.ollama.chat_json(model, SUPPLIER_PROMPT, base_payload)
+        total_call_ms = self.ollama.last_call_ms
+        summary = _required_text(result, "summary", "Снабженец")
+
+        choices: dict[str, str] = {}
+        reasoning: dict[str, str] = {}
+
+        def absorb_choices(response: dict[str, Any], allowed_skus: set[str]) -> None:
+            raw_choices = response.get("choices")
+            if not isinstance(raw_choices, list):
+                raise OllamaError("Снабженец: поле choices должно быть массивом.")
+            for item in raw_choices:
+                if not isinstance(item, dict):
+                    raise OllamaError("Снабженец: некорректный элемент choices.")
+                sku = item.get("sku")
+                supplier = item.get("supplier")
+                if sku not in allowed_skus:
+                    raise OllamaError(
+                        f"Снабженец вернул незапрошенный или повторный SKU: {sku}."
+                    )
+                allowed_suppliers = {
+                    option["supplier"] for option in options_by_sku[sku]
+                }
+                if supplier not in allowed_suppliers or sku in choices:
+                    raise OllamaError(
+                        f"Снабженец выбрал недопустимого поставщика для {sku}."
+                    )
+                reason = item.get("reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    raise OllamaError(
+                        f"Снабженец не объяснил выбор для материала {sku}."
+                    )
+                choices[sku] = supplier
+                reasoning[sku] = reason.strip()[:200]
+
+        absorb_choices(result, set(options_by_sku))
+        missing = set(options_by_sku) - set(choices)
+
+        # A small local model may omit an item in a long JSON response. Ask the
+        # same LLM agent to complete only the missing SKUs; never choose for it.
+        retries = 0
+        while missing and retries < self.MAX_MISSING_RETRIES:
+            retries += 1
+            missing_payload = {
+                sku: {
+                    "name": material_by_sku[sku]["name"],
+                    "unit": material_by_sku[sku]["unit"],
+                    "stock": material_by_sku[sku]["stock"],
+                    "eligible_options": eligible_payload[sku],
+                }
+                for sku in sorted(missing)
+            }
+            repair_payload = {
+                "task": "complete_missing_supplier_choices_only",
+                "instruction": (
+                    "Предыдущий ответ был неполным. Ты пропустил обязательные позиции. "
+                    "Сейчас выбери ровно по одному поставщику ТОЛЬКО для каждого SKU из "
+                    "missing_skus. Не повторяй уже выбранные позиции. Используй точные "
+                    "названия из eligible_options. Верни JSON с choices и reason. "
+                    "Не пропускай ни одного SKU из списка."
+                ),
+                "missing_skus": missing_payload,
+                "already_selected": choices,
+                "previous_summary": summary,
                 "analyst_reports": analyst_messages[-2:],
                 "coordinator_revision": revision,
                 "revision_round": round_number,
-                "reviewed_examples": examples or [],
-                "eligible_options": eligible_payload,
-            },
-        )
-        raw_choices = result.get("choices")
-        if not isinstance(raw_choices, list):
-            raise OllamaError("Снабженец: поле choices должно быть массивом.")
-        choices: dict[str, str] = {}
-        reasoning: dict[str, str] = {}
-        for item in raw_choices:
-            if not isinstance(item, dict):
-                raise OllamaError("Снабженец: некорректный элемент choices.")
-            sku = item.get("sku")
-            supplier = item.get("supplier")
-            allowed = {option["supplier"] for option in options_by_sku.get(sku, [])}
-            if sku not in options_by_sku or supplier not in allowed or sku in choices:
-                raise OllamaError("Снабженец выбрал неизвестный или повторный вариант поставщика.")
-            reason = item.get("reason")
-            if not isinstance(reason, str) or not reason.strip():
-                raise OllamaError(f"Снабженец не объяснил выбор для материала {sku}.")
-            choices[sku] = supplier
-            reasoning[sku] = reason.strip()[:200]
-
-        missing = set(options_by_sku) - set(choices)
-        if missing:
-            raise OllamaError(
-                "Снабженец не выбрал поставщика для всех доступных материалов: "
-                + ", ".join(sorted(missing))
+            }
+            result = self.ollama.chat_json(
+                model,
+                SUPPLIER_PROMPT,
+                repair_payload,
             )
-        summary = _required_text(result, "summary", "Снабженец")
+            total_call_ms += self.ollama.last_call_ms
+            absorb_choices(result, set(missing))
+            missing = set(options_by_sku) - set(choices)
+
+        if missing:
+            labels = [
+                f"{material_by_sku[sku]['name']} ({sku})"
+                for sku in sorted(missing)
+            ]
+            raise OllamaError(
+                "Снабженец не выбрал поставщика для позиций: "
+                + ", ".join(labels)
+                + f" даже после {self.MAX_MISSING_RETRIES} уточняющих запросов."
+            )
+
         proposal = build_purchase_plan(analysis, choices)
         result_note = {
             "choices": choices,
             "reasoning": reasoning,
             "summary": summary,
             "revision_round": round_number,
+            "completion_retries": retries,
         }
         bus.send(
             self.name,
@@ -215,13 +290,14 @@ class SupplierAgent:
                 "reasoning": reasoning,
                 "summary": summary,
                 "revision_round": round_number,
+                "completion_retries": retries,
             },
             round_number,
         )
         return proposal, {
             "mode": "ollama",
             "note": result_note,
-            "llm_call_ms": self.ollama.last_call_ms,
+            "llm_call_ms": total_call_ms,
             "llm_error": None,
         }
 
