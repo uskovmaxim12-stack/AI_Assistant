@@ -207,6 +207,7 @@ class ProductionEngine:
                     selected_model,
                     round_number,
                     examples,
+                    can_request_revision=round_number < self.max_rounds,
                 )
                 if review["status"] in {"READY_FOR_APPROVAL", "NO_PURCHASE_NEEDED"}:
                     break
