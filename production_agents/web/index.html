@@ -76,7 +76,7 @@ function setPage(next){page=next;document.querySelectorAll("#nav button").forEac
 function pageHead(actions=""){const [title,subtitle]=titles[page];return '<div class="page-head"><div><h1>'+title+'</h1><p>'+subtitle+'</p></div><div class="actions">'+actions+'</div></div>'}
 function emptyBox(title,description,button){return '<div class="empty"><strong>'+title+'</strong>'+description+(button||"")+'</div>'}
 function table(headers,rows,empty){if(!rows.length)return emptyBox(empty[0],empty[1],empty[2]||"");return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'}
-function deleteButton(section,id){return '<div class="row-actions"><button class="icon-btn" title="Удалить" data-delete="'+section+'" data-id="'+esc(id)+'">×</button></div>'}
+function rowActions(section,id){return '<div class="row-actions"><button class="icon-btn" title="Изменить" data-edit="'+section+'" data-id="'+esc(id)+'">✎</button><button class="icon-btn" title="Удалить" data-delete="'+section+'" data-id="'+esc(id)+'">×</button></div>'}
 function matName(id){return workspace.materials.find(x=>x.id===id)?.name||"—"}
 function prodName(id){return workspace.products.find(x=>x.id===id)?.name||"—"}
 function supplierName(id){return workspace.suppliers.find(x=>x.id===id)?.name||"—"}
@@ -137,8 +137,8 @@ function renderOverview(){
  '<div class="step"><span class="step-num">C</span><div><strong>Координатор</strong><p>Проверяет бюджет, сроки и риски, возвращает спорные решения на пересмотр.</p></div></div></div></section></div></div>';
 }
 function renderMaterials(){
- const rows=workspace.materials.map(m=>{const stock=stockOf(m);return '<tr><td><b>'+esc(m.name)+'</b><small>'+esc(m.sku)+'</small></td><td>'+esc(m.unit)+'</td><td class="number">'+num(stock)+'</td><td class="number">'+num(m.minimum_stock)+'</td><td class="number">'+num(m.safety_stock)+'</td><td><span class="tag '+(stock<=m.minimum_stock?"red":"mint")+'">'+(stock<=m.minimum_stock?"Требует внимания":"В норме")+'</span></td><td>'+deleteButton("materials",m.id)+'</td></tr>'});
- const movements=workspace.movements.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12).map(m=>'<tr><td>'+esc(m.date)+'</td><td>'+esc(matName(m.material_id))+'</td><td>'+({receipt:"Поступление",consumption:"Расход",adjustment:"Корректировка"}[m.type])+'</td><td class="number">'+num(m.quantity)+'</td><td>'+esc(m.note||"—")+'</td><td>'+deleteButton("movements",m.id)+'</td></tr>');
+ const rows=workspace.materials.map(m=>{const stock=stockOf(m);return '<tr><td><b>'+esc(m.name)+'</b><small>'+esc(m.sku)+'</small></td><td>'+esc(m.unit)+'</td><td class="number">'+num(stock)+'</td><td class="number">'+num(m.minimum_stock)+'</td><td class="number">'+num(m.safety_stock)+'</td><td><span class="tag '+(stock<=m.minimum_stock?"red":"mint")+'">'+(stock<=m.minimum_stock?"Требует внимания":"В норме")+'</span></td><td>'+rowActions("materials",m.id)+'</td></tr>'});
+ const movements=workspace.movements.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12).map(m=>'<tr><td>'+esc(m.date)+'</td><td>'+esc(matName(m.material_id))+'</td><td>'+({receipt:"Поступление",consumption:"Расход",adjustment:"Корректировка"}[m.type])+'</td><td class="number">'+num(m.quantity)+'</td><td>'+esc(m.note||"—")+'</td><td>'+rowActions("movements",m.id)+'</td></tr>');
  $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\'movement\')">+ Складское движение</button><button class="btn primary" onclick="openForm(\'material\')">+ Добавить материал</button>')+
  '<div class="card"><div class="card-head"><h2>Остатки материалов</h2><span class="subtle">Остаток = начальный баланс + движения</span></div>'+
  table(["Материал / SKU","Единица","Факт. остаток","Минимум","Страховой запас","Состояние",""],rows,["Пока нет материалов","Создайте справочник сырья или импортируйте его из CSV.",'<button class="btn primary" onclick="openForm(\'material\')">Добавить первый материал</button>'])+
@@ -146,17 +146,17 @@ function renderMaterials(){
  table(["Дата","Материал","Операция","Количество","Комментарий",""],movements,["Журнал пуст","Здесь появятся записи о получении и расходе сырья.",'<button class="btn" onclick="openForm(\'movement\')">Внести движение</button>'])+'</div>';
 }
 function renderProduction(){
- const productRows=workspace.products.map(p=>'<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.sku)+'</small></td><td>'+esc(p.unit)+'</td><td>'+workspace.bom.filter(x=>x.product_id===p.id).length+' материалов в составе</td><td>'+deleteButton("products",p.id)+'</td></tr>');
- const bomRows=workspace.bom.map(b=>'<tr><td>'+esc(prodName(b.product_id))+'</td><td>'+esc(matName(b.material_id))+'</td><td class="number">'+num(b.quantity_per_unit)+'</td><td>'+deleteButton("bom",b.id)+'</td></tr>');
- const orderRows=workspace.production_orders.slice().sort((a,b)=>a.planned_date.localeCompare(b.planned_date)).map(o=>'<tr><td>'+esc(o.planned_date)+'</td><td><b>'+esc(prodName(o.product_id))+'</b><small>'+esc(o.reference||"Без номера")+'</small></td><td class="number">'+num(o.quantity)+'</td><td><span class="tag '+(o.status==="completed"?"mint":o.status==="cancelled"?"red":"blue")+'">'+({planned:"Запланировано",in_progress:"В работе",completed:"Выполнено",cancelled:"Отменено"}[o.status])+'</span></td><td>'+deleteButton("production_orders",o.id)+'</td></tr>');
+ const productRows=workspace.products.map(p=>'<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.sku)+'</small></td><td>'+esc(p.unit)+'</td><td>'+workspace.bom.filter(x=>x.product_id===p.id).length+' материалов в составе</td><td>'+rowActions("products",p.id)+'</td></tr>');
+ const bomRows=workspace.bom.map(b=>'<tr><td>'+esc(prodName(b.product_id))+'</td><td>'+esc(matName(b.material_id))+'</td><td class="number">'+num(b.quantity_per_unit)+'</td><td>'+rowActions("bom",b.id)+'</td></tr>');
+ const orderRows=workspace.production_orders.slice().sort((a,b)=>a.planned_date.localeCompare(b.planned_date)).map(o=>'<tr><td>'+esc(o.planned_date)+'</td><td><b>'+esc(prodName(o.product_id))+'</b><small>'+esc(o.reference||"Без номера")+'</small></td><td class="number">'+num(o.quantity)+'</td><td><span class="tag '+(o.status==="completed"?"mint":o.status==="cancelled"?"red":"blue")+'">'+({planned:"Запланировано",in_progress:"В работе",completed:"Выполнено",cancelled:"Отменено"}[o.status])+'</span></td><td>'+rowActions("production_orders",o.id)+'</td></tr>');
  $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\'product\')">+ Изделие</button><button class="btn" onclick="openForm(\'bom\')">+ Норма сырья</button><button class="btn primary" onclick="openForm(\'production_order\')">+ Задание выпуска</button>')+
  '<div class="stack"><section class="card"><div class="card-head"><h2>Номенклатура готовой продукции</h2><span class="subtle">'+workspace.products.length+' изделий</span></div>'+table(["Изделие / SKU","Единица выпуска","Состав",""],productRows,["Нет изделий","Создайте изделие, которое выпускает предприятие.",'<button class="btn primary" onclick="openForm(\'product\')">Добавить изделие</button>'])+'</section>'+
  '<section class="card"><div class="card-head"><h2>Спецификация (BOM) — нормы расхода</h2><span class="subtle">Сколько сырья требуется на одну единицу изделия</span></div>'+table(["Изделие","Материал","Норма на 1 изделие",""],bomRows,["Спецификация не заполнена","Свяжите готовую продукцию с материалами и укажите норму расхода.",'<button class="btn" onclick="openForm(\'bom\')">Добавить норму</button>'])+'</section>'+
  '<section class="card"><div class="card-head"><h2>План производства</h2><span class="subtle">Задания, влияющие на прогноз потребности в сырье</span></div>'+table(["Дата выпуска","Изделие / задание","Количество","Статус",""],orderRows,["План производства пуст","Добавьте план выпуска или импортируйте список заданий.",'<button class="btn primary" onclick="openForm(\'production_order\')">Добавить задание</button>'])+'</section></div>';
 }
 function renderSuppliers(){
- const supRows=workspace.suppliers.map(s=>'<tr><td><b>'+esc(s.name)+'</b></td><td>'+esc(s.contact||"—")+'</td><td>'+workspace.offers.filter(o=>o.supplier_id===s.id).length+' предложений</td><td>'+deleteButton("suppliers",s.id)+'</td></tr>');
- const offerRows=workspace.offers.map(o=>'<tr><td>'+esc(supplierName(o.supplier_id))+'</td><td>'+esc(matName(o.material_id))+'</td><td class="number">'+money(o.unit_price,o.currency)+'</td><td>'+o.lead_time_days+' дн.</td><td>'+num(o.min_order_qty)+' / '+num(o.pack_size)+'</td><td>'+num(o.reliability)+'%</td><td>'+deleteButton("offers",o.id)+'</td></tr>');
+ const supRows=workspace.suppliers.map(s=>'<tr><td><b>'+esc(s.name)+'</b></td><td>'+esc(s.contact||"—")+'</td><td>'+workspace.offers.filter(o=>o.supplier_id===s.id).length+' предложений</td><td>'+rowActions("suppliers",s.id)+'</td></tr>');
+ const offerRows=workspace.offers.map(o=>'<tr><td>'+esc(supplierName(o.supplier_id))+'</td><td>'+esc(matName(o.material_id))+'</td><td class="number">'+money(o.unit_price,o.currency)+'</td><td>'+o.lead_time_days+' дн.</td><td>'+num(o.min_order_qty)+' / '+num(o.pack_size)+'</td><td>'+num(o.reliability)+'%</td><td>'+rowActions("offers",o.id)+'</td></tr>');
  $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\'supplier\')">+ Поставщик</button><button class="btn primary" onclick="openForm(\'offer\')">+ Условия поставки</button>')+
  '<div class="stack"><section class="card"><div class="card-head"><h2>Справочник поставщиков</h2><span class="subtle">'+workspace.suppliers.length+' контрагентов</span></div>'+table(["Поставщик","Контакт","Условия",""],supRows,["Нет поставщиков","Добавьте контрагентов, которые могут поставлять сырьё.",'<button class="btn primary" onclick="openForm(\'supplier\')">Добавить поставщика</button>'])+'</section>'+
  '<section class="card"><div class="card-head"><h2>Коммерческие предложения</h2><span class="subtle">Цена, сроки, MOQ, упаковка, доступная мощность</span></div>'+table(["Поставщик","Материал","Цена","Срок","MOQ / упаковка","Надёжность",""],offerRows,["Нет условий поставки","Свяжите поставщика с материалом и укажите его реальные условия.",'<button class="btn" onclick="openForm(\'offer\')">Добавить предложение</button>'])+'</section></div>';
@@ -213,14 +213,16 @@ const definitions={
  supplier:{title:"Новый поставщик",section:"suppliers",fields:[field("name","Название поставщика"),field("contact","Контакт / телефон / почта","text",{optional:true}),field("notes","Примечание","text",{full:true,optional:true})]},
  offer:{title:"Предложение поставщика",section:"offers",fields:[field("supplier_id","Поставщик","select",{options:()=>workspace.suppliers.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("unit_price","Цена за единицу","number",{min:0,step:"any"}),field("currency","Валюта","text",{value:workspace.company.currency||"RUB"}),field("lead_time_days","Срок поставки, дней","number",{min:1,step:1}),field("min_order_qty","Минимальный объём заказа","number",{min:0,step:"any",value:0}),field("pack_size","Размер упаковки","number",{min:0.000001,step:"any",value:1}),field("max_quantity","Доступный / максимальный объём","number",{min:0,step:"any",value:1000000000}),field("reliability","Надёжность, %","number",{min:0,max:100,step:"any",value:95})]}
 };
-let currentForm=null;
-function openForm(type){
+let currentForm=null, editingId=null;
+function openForm(type,row=null){
  const def=definitions[type];if(!def)return;
+ editingId=row?.id||null;
  for(const f of def.fields){if(f.type==="select"&&!f.options().length){showToast("Сначала заполните связанные справочники.");return}}
- currentForm=type;$("modalTitle").textContent=def.title;
+ currentForm=type;$("modalTitle").textContent=def.title+(row?" · изменение":"");
  $("modalFields").innerHTML=def.fields.map(f=>{let control="";
- if(f.type==="select"){control='<select name="'+f.name+'" required>'+f.options().map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join("")+'</select>'}
- else control='<input name="'+f.name+'" type="'+f.type+'" '+(f.min!==undefined?'min="'+f.min+'"':"")+' '+(f.max!==undefined?'max="'+f.max+'"':"")+' '+(f.step?'step="'+f.step+'"':"")+' '+(f.value!==undefined?'value="'+esc(f.value)+'"':"")+' '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'"':"")+' '+(!f.optional?"required":"")+'>';
+ const value=row&&row[f.name]!==undefined?row[f.name]:f.value;
+ if(f.type==="select"){control='<select name="'+f.name+'" required>'+f.options().map(([v,t])=>'<option value="'+esc(v)+'" '+(String(v)===String(value)?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select>'}
+ else control='<input name="'+f.name+'" type="'+f.type+'" '+(f.min!==undefined?'min="'+f.min+'"':"")+' '+(f.max!==undefined?'max="'+f.max+'"':"")+' '+(f.step?'step="'+f.step+'"':"")+' '+(value!==undefined?'value="'+esc(value)+'"':"")+' '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'"':"")+' '+(!f.optional?"required":"")+'>';
  return '<div class="field '+(f.full?"full":"")+'"><label>'+f.label+'</label>'+control+'</div>'}).join("");
  $("modal").classList.add("open");
 }
@@ -228,10 +230,14 @@ function closeModal(){$("modal").classList.remove("open");currentForm=null}
 $("modalClose").onclick=closeModal;$("modalCancel").onclick=closeModal;
 $("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal()});
 $("modalForm").onsubmit=async e=>{
- e.preventDefault();const def=definitions[currentForm],fd=new FormData(e.target),row={id:crypto.randomUUID()};
+ e.preventDefault();const def=definitions[currentForm],fd=new FormData(e.target);
+ const index=editingId?workspace[def.section].findIndex(x=>x.id===editingId):-1;
+ const previous=index>=0?{...workspace[def.section][index]}:null;
+ const row={...(previous||{}),id:editingId||crypto.randomUUID()};
  for(const f of def.fields){let v=fd.get(f.name);if(f.type==="number")v=Number(v);row[f.name]=v??""}
- workspace[def.section].push(row);
- try{await saveWorkspace(true);closeModal();renderPage();showToast("Запись добавлена")}catch(err){workspace[def.section].pop();showToast(err.message)}
+ if(index>=0)workspace[def.section][index]=row;else workspace[def.section].push(row);
+ try{await saveWorkspace(true);closeModal();renderPage();showToast(previous?"Изменения сохранены":"Запись добавлена")}
+ catch(err){if(index>=0)workspace[def.section][index]=previous;else workspace[def.section].pop();showToast(err.message)}
 };
 async function removeRow(section,id){
  if(!confirm("Удалить запись? Связанные записи тоже могут быть удалены."))return;
@@ -244,7 +250,17 @@ async function removeRow(section,id){
  }
  try{await saveWorkspace(true);renderPage();showToast("Запись удалена")}catch(e){showToast(e.message)}
 }
-document.addEventListener("click",e=>{const b=e.target.closest("[data-delete]");if(b)removeRow(b.dataset.delete,b.dataset.id)});
+function editRow(section,id){
+ const type=Object.keys(definitions).find(key=>definitions[key].section===section);
+ const row=workspace[section].find(item=>item.id===id);
+ if(type&&row)openForm(type,row);
+}
+document.addEventListener("click",e=>{
+ const edit=e.target.closest("[data-edit]");
+ if(edit){editRow(edit.dataset.edit,edit.dataset.id);return}
+ const remove=e.target.closest("[data-delete]");
+ if(remove)removeRow(remove.dataset.delete,remove.dataset.id);
+});
 function renderData(){
  const s=workspace.settings,c=workspace.company;
  $("content").innerHTML=pageHead('<button class="btn primary" onclick="saveSettings()">Сохранить параметры</button>')+
