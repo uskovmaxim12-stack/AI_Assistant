@@ -169,6 +169,7 @@ class SupplierAgent:
             )
             fallback_choices[sku] = ranked[0]["supplier"]
 
+        llm_used = False
         if model and options_by_sku:
             try:
                 result = self.ollama.chat_json(
@@ -195,6 +196,7 @@ class SupplierAgent:
                         },
                     },
                 )
+                llm_used = True
                 for item in result.get("choices", []):
                     if not isinstance(item, dict):
                         continue
@@ -247,11 +249,13 @@ class SupplierAgent:
                 "total_cost": proposal["total_cost"],
                 "orders": proposal["orders"],
                 "unfulfilled": proposal["unfulfilled"],
+                "reasoning": reasoning,
+                "summary": result_note["summary"],
                 "revision_round": round_number,
             },
             round_number,
         )
-        return proposal, {"mode": "ollama" if model else "rules", "note": result_note}
+        return proposal, {"mode": "ollama" if llm_used else "rules", "note": result_note}
 
 
 class CoordinatorAgent:
