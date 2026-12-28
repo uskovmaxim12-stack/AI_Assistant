@@ -173,8 +173,8 @@ class ProductionEngine:
                 analysis, bus.history(), examples, selected_model, bus, 1
             )
             self._require_llm("Аналитик", analyst_result)
-            supplier_result: dict[str, Any] = {"mode": "rules", "note": {}}
-            coordinator_result: dict[str, Any] = {"mode": "rules", "note": {}}
+            supplier_result: dict[str, Any]
+            coordinator_result: dict[str, Any]
             proposal: dict[str, Any] = {}
             review: dict[str, Any] = {}
 
