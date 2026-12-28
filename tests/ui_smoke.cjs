@@ -78,7 +78,13 @@ async function main() {
   };
 
   await wait(30);
-  assert.match(window.document.querySelector("#content h1")?.textContent || "", /Панель предприятия/);
+  assert.match(
+    window.document.querySelector("#content h1")?.textContent || "",
+    /Панель предприятия/,
+    "Initial UI render failed. Content: "
+      + window.document.querySelector("#content")?.textContent
+      + "; browser errors: " + jsdomErrors.join(" | ")
+  );
 
   // Navigation buttons must respond.
   click(window.document.querySelector('[data-page="materials"]'));
