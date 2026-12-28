@@ -117,13 +117,9 @@ class ProductionEngine:
         model: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
-            available_models: list[str] = []
-            warnings: list[str] = []
-            try:
-                available_models = self.ollama.list_models()
-            except OllamaError as exc:
-                warnings.append(str(exc))
-
+            # A failed new run must never leave the previous result approvable.
+            self.latest_run = None
+            available_models = self.ollama.list_models()
             if not available_models:
                 raise OllamaError(
                     "Ollama не подключена или в ней нет моделей. "
@@ -156,7 +152,7 @@ class ProductionEngine:
                 "messages": [],
                 "rounds": 0,
                 "learning_examples_used": 0,
-                "warnings": warnings,
+                "warnings": [],
             }
             tags = self.feedback.tags_for({
                 "inputs": effective_inputs,
@@ -245,6 +241,8 @@ class ProductionEngine:
         if result.get("mode") != "ollama" or result.get("llm_error"):
             detail = result.get("llm_error") or "модель не подтвердила успешный ответ"
             raise OllamaError(f"{agent_name}: {detail}")
+        if not isinstance(result.get("llm_call_ms"), int) or result["llm_call_ms"] < 1:
+            raise OllamaError(f"{agent_name}: не подтверждён фактический вызов Ollama.")
 
     def approve(self, run_id: str) -> dict[str, Any]:
         with self._lock:
