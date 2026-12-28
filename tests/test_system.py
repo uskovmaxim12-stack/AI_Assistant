@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+from production_agents.agents import ANALYST_PROMPT, COORDINATOR_PROMPT, SUPPLIER_PROMPT
 from production_agents.domain import (
     analyse_inventory,
     apply_inputs,
@@ -13,6 +18,7 @@ from production_agents.domain import (
 )
 from production_agents.engine import FeedbackMemory, ProductionEngine
 from production_agents.messaging import MessageBus
+from production_agents.ollama import OllamaError
 
 
 ROOT = Path(__file__).parents[1]
@@ -23,10 +29,86 @@ SCENARIO = json.loads(
 
 class UnavailableOllama:
     def list_models(self):
+        raise OllamaError("Ollama is offline in this test.")
+
+    def chat_json(self, model, system, user_payload):
+        raise AssertionError("No LLM request is expected when Ollama is offline.")
+
+
+class EmptyOllama:
+    def list_models(self):
         return []
 
     def chat_json(self, model, system, user_payload):
-        raise AssertionError("LLM must not be called in rules-only tests.")
+        raise AssertionError("No LLM request is expected without an installed model.")
+
+
+class FakeOllama:
+    """Deterministic test double that records all three real agent call paths."""
+
+    def __init__(self, fail_on: str | None = None, always_revise: bool = False):
+        self.fail_on = fail_on
+        self.always_revise = always_revise
+        self.calls: list[str] = []
+        self.last_call_ms = 2
+
+    def list_models(self):
+        return ["test-model:latest"]
+
+    def chat_json(self, model, system, user_payload):
+        self.calls.append(system)
+        self.last_call_ms = 2
+        if system == self.fail_on:
+            raise OllamaError("Simulated model failure.")
+        if system == ANALYST_PROMPT:
+            inventory = user_payload["inventory"]
+            return {
+                "headline": "Анализ выполнен тестовой моделью.",
+                "risks": [],
+                "priority_skus": [item["sku"] for item in inventory if item["needs_order"]],
+                "handoff": "Передаю проверенные варианты снабженцу.",
+            }
+        if system == SUPPLIER_PROMPT:
+            choices = []
+            for sku, options in user_payload["eligible_options"].items():
+                selected = min(
+                    options,
+                    key=lambda item: (
+                        item["total_cost"],
+                        item["lead_time_days"],
+                        -item["reliability"],
+                    ),
+                )
+                choices.append({
+                    "sku": sku,
+                    "supplier": selected["supplier"],
+                    "reason": "Выбор тестовой модели среди разрешённых вариантов.",
+                })
+            return {
+                "choices": choices,
+                "summary": "Поставщики выбраны тестовой моделью.",
+            }
+        if system == COORDINATOR_PROMPT:
+            validation = user_payload["independent_validation"]
+            decision = (
+                "revise"
+                if self.always_revise or not validation["can_approve"]
+                else "approve"
+            )
+            if any("Бюджет превышен" in issue for issue in validation["issues"]):
+                action = "budget_optimize"
+            else:
+                action = "resolve_supply_risk" if decision == "revise" else "none"
+            return {
+                "decision": decision,
+                "revision_action": action,
+                "summary": (
+                    "Требуется пересмотр." if decision == "revise"
+                    else "Проверка пройдена."
+                ),
+                "attention": [],
+            }
+        raise AssertionError("Unexpected agent prompt.")
 
 
 class DomainTests(unittest.TestCase):
@@ -86,13 +168,37 @@ class MessagingTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
-    def test_autonomous_cycle_runs_agents_and_records_messages(self):
+    def make_engine(self, ollama, directory):
+        return ProductionEngine(
+            ollama=ollama,
+            feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
+        )
+
+    def test_unavailable_ollama_stops_without_a_result(self):
         with tempfile.TemporaryDirectory() as directory:
-            memory = FeedbackMemory(Path(directory) / "feedback.jsonl")
-            engine = ProductionEngine(ollama=UnavailableOllama(), feedback=memory)
+            engine = self.make_engine(UnavailableOllama(), directory)
+            with self.assertRaises(OllamaError):
+                engine.run({})
+            self.assertIsNone(engine.latest_run)
+
+    def test_no_installed_models_stops_without_a_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            engine = self.make_engine(EmptyOllama(), directory)
+            with self.assertRaises(OllamaError):
+                engine.run({})
+            self.assertIsNone(engine.latest_run)
+
+    def test_all_three_agents_call_ollama_and_exchange_messages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama()
+            engine = self.make_engine(model, directory)
             run = engine.run({})
 
+            self.assertIn(ANALYST_PROMPT, model.calls)
+            self.assertIn(SUPPLIER_PROMPT, model.calls)
+            self.assertIn(COORDINATOR_PROMPT, model.calls)
             self.assertEqual(set(run["agents"]), {"analyst", "supplier", "coordinator"})
+            self.assertTrue(all(agent["mode"] == "ollama" for agent in run["agents"].values()))
             self.assertEqual(run["coordination"]["status"], "READY_FOR_APPROVAL")
             self.assertTrue(any(
                 item["sender"] == "analyst" and item["recipient"] == "procurement"
@@ -107,36 +213,21 @@ class EngineTests(unittest.TestCase):
                 for item in run["messages"]
             ))
 
-    def test_human_approval_is_required_and_only_simulated(self):
+    def test_failure_of_any_agent_aborts_entire_run(self):
         with tempfile.TemporaryDirectory() as directory:
-            engine = ProductionEngine(
-                ollama=UnavailableOllama(),
-                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
-            )
-            run = engine.run({})
-            approval = engine.approve(run["run_id"])
+            model = FakeOllama(fail_on=COORDINATOR_PROMPT)
+            engine = self.make_engine(model, directory)
+            with self.assertRaises(OllamaError):
+                engine.run({})
+            self.assertIsNone(engine.latest_run)
+            self.assertIn(ANALYST_PROMPT, model.calls)
+            self.assertIn(SUPPLIER_PROMPT, model.calls)
+            self.assertIn(COORDINATOR_PROMPT, model.calls)
 
-            self.assertEqual(approval["status"], "APPROVED_IN_SIMULATOR")
-            self.assertIn("не отправлялся", approval["note"])
-
-    def test_feedback_is_saved_and_retrieved_for_similar_scenario(self):
+    def test_coordinator_requests_revision_and_finally_blocks_unsafe_budget(self):
         with tempfile.TemporaryDirectory() as directory:
-            memory = FeedbackMemory(Path(directory) / "feedback.jsonl")
-            engine = ProductionEngine(ollama=UnavailableOllama(), feedback=memory)
-            run = engine.run({"daily_units": 230})
-            record = engine.add_feedback(run["run_id"], "good", "Расчёт проверен.")
-            examples = memory.find_similar(["production_surge"])
-
-            self.assertEqual(record["rating"], "good")
-            self.assertEqual(len(examples), 1)
-            self.assertEqual(examples[0]["comment"], "Расчёт проверен.")
-
-    def test_budget_issue_triggers_an_agent_revision_round(self):
-        with tempfile.TemporaryDirectory() as directory:
-            engine = ProductionEngine(
-                ollama=UnavailableOllama(),
-                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
-            )
+            model = FakeOllama(always_revise=True)
+            engine = self.make_engine(model, directory)
             run = engine.run({"budget": 1000})
 
             self.assertEqual(run["rounds"], 3)
@@ -151,6 +242,61 @@ class EngineTests(unittest.TestCase):
                 for item in run["messages"]
             ))
             self.assertFalse(run["coordination"]["can_approve"])
+
+    def test_human_approval_is_required_and_only_simulated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            engine = self.make_engine(FakeOllama(), directory)
+            run = engine.run({})
+            self.assertNotIn("approval", run)
+            approval = engine.approve(run["run_id"])
+
+            self.assertEqual(approval["status"], "APPROVED_IN_SIMULATOR")
+            self.assertIn("не отправлялся", approval["note"])
+
+    def test_feedback_is_saved_and_retrieved_for_similar_scenario(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory = FeedbackMemory(Path(directory) / "feedback.jsonl")
+            engine = self.make_engine(FakeOllama(), directory)
+            run = engine.run({"daily_units": 230})
+            record = engine.add_feedback(run["run_id"], "good", "Расчёт проверен.")
+            examples = memory.find_similar(["production_surge"])
+
+            self.assertEqual(record["rating"], "good")
+            self.assertEqual(len(examples), 1)
+            self.assertEqual(examples[0]["comment"], "Расчёт проверен.")
+
+
+class ApiTests(unittest.TestCase):
+    def test_run_endpoint_returns_503_when_ollama_is_unavailable(self):
+        from production_agents import app as app_module
+
+        previous_engine = app_module.ENGINE
+        with tempfile.TemporaryDirectory() as directory:
+            app_module.ENGINE = ProductionEngine(
+                ollama=UnavailableOllama(),
+                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), app_module.RequestHandler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                request = Request(
+                    f"http://127.0.0.1:{server.server_port}/api/run",
+                    data=json.dumps({"inputs": {}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as raised:
+                    urlopen(request, timeout=5)
+                self.assertEqual(raised.exception.code, 503)
+                payload = json.loads(raised.exception.read().decode("utf-8"))
+                self.assertEqual(payload["code"], "OLLAMA_REQUIRED")
+                self.assertNotIn("result", payload)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                app_module.ENGINE = previous_engine
 
 
 if __name__ == "__main__":
