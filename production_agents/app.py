@@ -89,6 +89,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._json(200, {"saved": True, "created_at": result["created_at"]})
                 return
             self._json(404, {"error": "Маршрут не найден."})
+        except OllamaError as exc:
+            self._json(503, {"error": str(exc), "code": "OLLAMA_REQUIRED"})
         except (ValueError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc)})
         except Exception as exc:
