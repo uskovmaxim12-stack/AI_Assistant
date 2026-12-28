@@ -135,6 +135,7 @@ class SupplierAgent:
         bus: MessageBus,
         model: str | None,
         round_number: int,
+        examples: list[dict[str, Any]] | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         inbox = bus.inbox(self.name)
         analyst_messages = [
@@ -180,6 +181,7 @@ class SupplierAgent:
                         "coordinator_revision": revision,
                         "revision_round": round_number,
                         "selection_mode": "minimum_total_cost" if budget_revision else "balanced",
+                        "reviewed_examples": examples or [],
                         "eligible_options": {
                             sku: [
                                 {
@@ -272,6 +274,7 @@ class CoordinatorAgent:
         bus: MessageBus,
         model: str | None,
         round_number: int,
+        examples: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         analyst_reports = [
             message.payload for message in bus.inbox(self.name)
@@ -299,6 +302,7 @@ class CoordinatorAgent:
                         "latest_proposal": proposal,
                         "analyst_messages": analyst_reports[-2:],
                         "procurement_messages": procurement_reports[-2:],
+                        "reviewed_examples": examples or [],
                     },
                 )
                 summary = _short_text(result.get("summary"), default_summary)
