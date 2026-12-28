@@ -1,6 +1,7 @@
 """Autonomous multi-agent workflow using each enterprise's own workspace."""
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
