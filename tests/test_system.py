@@ -55,9 +55,15 @@ class EmptyOllama:
 class FakeOllama:
     """Deterministic test double that records all three real agent call paths."""
 
-    def __init__(self, fail_on: str | None = None, always_revise: bool = False):
+    def __init__(
+        self,
+        fail_on: str | None = None,
+        always_revise: bool = False,
+        invalid_supplier: bool = False,
+    ):
         self.fail_on = fail_on
         self.always_revise = always_revise
+        self.invalid_supplier = invalid_supplier
         self.calls: list[str] = []
         self.last_call_ms = 2
 
@@ -93,6 +99,8 @@ class FakeOllama:
                     "supplier": selected["supplier"],
                     "reason": "Выбор тестовой модели среди разрешённых вариантов.",
                 })
+            if self.invalid_supplier and choices:
+                choices[0]["supplier"] = "UNKNOWN SUPPLIER"
             return {
                 "choices": choices,
                 "summary": "Поставщики выбраны тестовой моделью.",
@@ -228,15 +236,23 @@ class EngineTests(unittest.TestCase):
             ))
 
     def test_failure_of_any_agent_aborts_entire_run(self):
+        for failing_prompt in (ANALYST_PROMPT, SUPPLIER_PROMPT, COORDINATOR_PROMPT):
+            with self.subTest(agent=failing_prompt[:24]):
+                with tempfile.TemporaryDirectory() as directory:
+                    model = FakeOllama(fail_on=failing_prompt)
+                    engine = self.make_engine(model, directory)
+                    with self.assertRaises(OllamaError):
+                        engine.run({})
+                    self.assertIsNone(engine.latest_run)
+                    self.assertIn(failing_prompt, model.calls)
+
+    def test_supplier_cannot_fall_back_to_an_unverified_choice(self):
         with tempfile.TemporaryDirectory() as directory:
-            model = FakeOllama(fail_on=COORDINATOR_PROMPT)
+            model = FakeOllama(invalid_supplier=True)
             engine = self.make_engine(model, directory)
             with self.assertRaises(OllamaError):
                 engine.run({})
             self.assertIsNone(engine.latest_run)
-            self.assertIn(ANALYST_PROMPT, model.calls)
-            self.assertIn(SUPPLIER_PROMPT, model.calls)
-            self.assertIn(COORDINATOR_PROMPT, model.calls)
 
     def test_coordinator_requests_revision_and_finally_blocks_unsafe_budget(self):
         with tempfile.TemporaryDirectory() as directory:
