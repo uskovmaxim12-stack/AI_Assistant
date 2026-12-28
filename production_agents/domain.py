@@ -127,6 +127,16 @@ def build_purchase_plan(
     choices: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     choices = choices or {}
+    eligible_skus = {
+        item["sku"] for item in analysis["materials"] if item["eligible_options"]
+    }
+    unknown_choices = set(choices) - eligible_skus
+    missing_choices = eligible_skus - set(choices)
+    if unknown_choices:
+        raise ValueError("Выбран неизвестный или недоступный материал: " + ", ".join(sorted(unknown_choices)))
+    if missing_choices:
+        raise ValueError("Агент-снабженец не выбрал поставщика для: " + ", ".join(sorted(missing_choices)))
+
     orders: list[dict[str, Any]] = []
     no_order: list[dict[str, Any]] = []
     unfulfilled: list[dict[str, Any]] = []
@@ -150,9 +160,13 @@ def build_purchase_plan(
             continue
 
         selected = next(
-            (option for option in options if option["supplier"] == choices.get(item["sku"])),
-            options[0],
+            (option for option in options if option["supplier"] == choices[item["sku"]]),
+            None,
         )
+        if selected is None:
+            raise ValueError(
+                f"Недопустимый поставщик для материала {item['sku']}."
+            )
         orders.append({
             "sku": item["sku"],
             "material": item["name"],
