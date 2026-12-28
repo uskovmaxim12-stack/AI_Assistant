@@ -196,7 +196,7 @@ class ProductionEngine:
                     )
 
                 proposal, supplier_result = supplier.prepare(
-                    analysis, bus, selected_model, round_number
+                    analysis, bus, selected_model, round_number, examples
                 )
                 review = validate_purchase_plan(analysis, proposal)
                 coordinator_result = coordinator.review(
@@ -206,6 +206,7 @@ class ProductionEngine:
                     bus,
                     selected_model,
                     round_number,
+                    examples,
                 )
                 if review["status"] in {"READY_FOR_APPROVAL", "NO_PURCHASE_NEEDED"}:
                     break
