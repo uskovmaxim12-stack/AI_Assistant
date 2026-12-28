@@ -1,88 +1,305 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101512">
-<title>Production Agents · Закупки</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101311">
+<title>Production Agents — управление запасами</title>
 <style>
-:root{color-scheme:dark;--bg:#0d1210;--surface:#151d19;--surface2:#1b2620;--line:#29372f;--text:#edf4ef;--muted:#91a096;--mint:#9ae6cb;--amber:#e8c27e;--red:#f18d8d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 85% -15%,#1d4938 0,transparent 58%),var(--bg);color:var(--text);min-height:100vh}
-button{font:inherit;cursor:pointer;border:0;color:inherit}.app{max-width:1180px;margin:auto;padding:28px 22px 60px}
-header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:26px}.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#b3f1d8,#4b9b7c);color:#10251b;display:grid;place-items:center;font-weight:900;font-size:17px}.brand strong{display:block;font-size:15px;letter-spacing:.01em}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.headright{display:flex;align-items:center;gap:10px}.pill{border:1px solid var(--line);background:#141c17;border-radius:999px;padding:9px 13px;color:var(--muted);font-size:11px}.pill:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#68776c;margin-right:8px}.pill.online:before{background:var(--mint);box-shadow:0 0 9px #9ae6cb}
-.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}.panel{background:linear-gradient(145deg,#18211c,#131a16);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 15px 40px #0002}.panel-title{font-size:13px;font-weight:750;margin:0 0 16px}.section{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#829087;font-weight:800;margin:20px 0 10px}
-.control{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0}.control-name{font-size:12px;color:#cbd6ce}.stepper{display:flex;align-items:center;gap:4px;padding:3px;background:#0e1511;border:1px solid #2c3b32;border-radius:11px}.stepper button{width:28px;height:28px;border-radius:8px;background:#202b24;color:var(--mint);font-size:17px;line-height:1}.stepper button:active{transform:scale(.94)}.stepper output{min-width:45px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
-.stock{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #26332b}.stock:first-child{border-top:0}.stock strong{font-size:11px;display:block}.stock small{font-size:10px;color:var(--muted)}.stock .stepper output{min-width:34px}
-.presets{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:7px 10px;border-radius:9px;background:#202b24;border:1px solid #304136;color:#b9c9bf;font-size:10px}.chip:hover,.chip.active{border-color:#6dbb9c;color:var(--mint);background:#1b3328}
-.primary{width:100%;margin-top:16px;padding:13px 15px;border-radius:12px;background:var(--mint);color:#10251b;font-weight:850;font-size:12px;box-shadow:0 7px 20px #70cba322}.primary:disabled{opacity:.55;cursor:wait}.secondary{padding:9px 12px;border:1px solid #35473c;background:#202a24;border-radius:10px;color:#d4e0d7;font-size:11px}
-.modelbox{position:relative}.modelbutton{width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:11px;border:1px solid #304136;background:#101713;color:#d9e5dc;font-size:11px;text-align:left}.modelmenu{position:absolute;z-index:10;left:0;right:0;top:calc(100% + 6px);padding:5px;background:#202a24;border:1px solid #3b4b40;border-radius:12px;box-shadow:0 15px 35px #0009;display:none;max-height:210px;overflow:auto}.modelmenu.open{display:block}.modeloption{display:block;width:100%;text-align:left;padding:9px;border-radius:8px;background:transparent;color:#d8e4dc;font-size:11px}.modeloption:hover{background:#304237;color:var(--mint)}
-.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}.hero h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.045em;margin:0 0 5px}.hero p{margin:0;color:var(--muted);font-size:12px}.status{border-radius:999px;padding:8px 11px;background:#27332b;color:#b9c8be;font-size:10px;white-space:nowrap}.status.ready{background:#17372a;color:var(--mint)}.status.bad{background:#3a2525;color:#ffb4b4}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:19px 0}.metric{padding:12px;border-radius:13px;border:1px solid #2a382f;background:#1a241e}.metric span{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:5px;font-size:clamp(18px,2.4vw,25px);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.orders{display:grid;gap:8px}.order{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid #2c3b32;background:#111914;border-radius:13px}.order-name{font-size:12px;font-weight:800}.order-sub{font-size:10px;color:var(--muted);margin-top:4px}.order-supplier{font-size:11px;color:#c8d6cd}.order-qty{text-align:right}.order-qty strong{font-size:13px;display:block}.order-qty small{font-size:10px;color:var(--muted)}
-.callout{margin-top:12px;border-radius:12px;padding:12px;background:#30291d;color:#efd39a;font-size:11px;line-height:1.5}.callout.good{background:#17372a;color:var(--mint)}.callout.bad{background:#3a2525;color:#ffb4b4}
-.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}.approve{padding:12px 16px;border-radius:11px;background:var(--mint);color:#10251b;font-size:11px;font-weight:850}.approve:disabled{opacity:.35;cursor:not-allowed}
-.agents{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.agent{border:1px solid var(--line);background:#121a15;border-radius:12px;padding:11px;min-width:0}.agent strong{display:block;font-size:10px}.agent span{display:block;margin-top:6px;color:var(--muted);font-size:10px;line-height:1.4}.agent .ok{color:var(--mint)}.agent .err{color:var(--amber)}
-details{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;color:#aab8ae;font-size:11px;user-select:none}.log{display:grid;gap:6px;margin-top:10px}.logrow{padding:9px 10px;border-radius:9px;background:#111914;border:1px solid #26342b;font-size:10px;color:#b9c7bd}.logrow b{color:var(--mint)}.muted{color:var(--muted)}.empty{padding:65px 15px;text-align:center;color:var(--muted);font-size:12px;line-height:1.6}.foot{margin-top:16px;color:#77857b;font-size:10px;line-height:1.5}.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#e5f7ed;color:#10251b;padding:11px 15px;border-radius:11px;font-size:11px;font-weight:800;display:none;z-index:20;max-width:90vw}
-@media(max-width:780px){.layout{grid-template-columns:1fr}.agents{grid-template-columns:1fr}.app{padding:19px 13px 42px}.panel{padding:15px}.metrics{gap:6px}.metric{padding:10px}.order{grid-template-columns:1fr auto}.order-supplier{grid-column:1}.order-qty{grid-column:2;grid-row:1/3}.headright{flex-wrap:wrap;justify-content:flex-end}}
-@media(max-width:460px){header{align-items:flex-start}.brand small{max-width:145px}.pill{font-size:9px;padding:8px}.hero{display:block}.status{display:inline-block;margin-top:10px}.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metric strong{font-size:17px}.metric span{font-size:9px}.bottom{align-items:stretch;flex-direction:column}.approve{width:100%}}
+:root{color-scheme:dark;--bg:#101311;--panel:#171c19;--panel2:#1d2420;--line:#2b342e;--text:#edf3ee;--muted:#91a096;--mint:#9ce3c2;--mint2:#c5f3df;--red:#f09a91;--amber:#e9c27f;--blue:#a8c9ef;--radius:18px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.42;cursor:not-allowed}
+.shell{min-height:100vh;display:grid;grid-template-columns:246px minmax(0,1fr)}aside{border-right:1px solid var(--line);padding:24px 16px;background:#131815;display:flex;flex-direction:column;gap:26px}.brand{display:flex;align-items:center;gap:12px;padding:0 10px}.brand-mark{width:37px;height:37px;border-radius:12px;background:var(--mint);color:#15231b;display:grid;place-items:center;font-weight:900;font-size:17px}.brand strong{display:block;font-size:13px;letter-spacing:.04em}.brand small{color:var(--muted);font-size:10px}
+.nav-label{color:#65736a;font-size:9px;text-transform:uppercase;letter-spacing:.16em;padding:0 12px 8px;font-weight:800}.nav{display:grid;gap:4px}.nav button{background:transparent;color:#aab8af;border:0;text-align:left;border-radius:11px;padding:11px 12px;font-size:12px;display:flex;gap:12px;align-items:center;transition:.15s}.nav button:hover{background:#1b231e;color:var(--text)}.nav button.active{background:#24332a;color:var(--mint2);font-weight:750}.nav .ico{width:17px;text-align:center;font-size:15px}.side-bottom{margin-top:auto;border-top:1px solid var(--line);padding:16px 10px 0;color:var(--muted);font-size:10px}.side-bottom b{color:#d9e5dc;display:block;margin-bottom:4px}
+main{min-width:0;padding:27px clamp(18px,3vw,42px) 48px;max-width:1600px;width:100%;margin:0 auto}.topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:30px}.crumb{color:var(--muted);font-size:11px}.top-right{display:flex;gap:10px;align-items:center}.conn{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;background:#1a211c;border:1px solid var(--line);border-radius:100px;padding:8px 11px}.dot{width:7px;height:7px;border-radius:100px;background:#707b73}.dot.on{background:#89d5ad;box-shadow:0 0 0 3px #89d5ad22}.company-pill{border:1px solid var(--line);background:#1a211c;border-radius:100px;padding:8px 13px;font-size:10px;color:#cbd8cf;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:23px}.page-head h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.04em;margin:0 0 5px;font-weight:750}.page-head p{margin:0;color:var(--muted);font-size:12px;max-width:680px}.actions{display:flex;gap:9px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#202823;color:#dce7df;border-radius:11px;padding:10px 14px;font-size:11px;font-weight:700;transition:.15s}.btn:hover{border-color:#52665a;background:#26312a}.btn.primary{border-color:var(--mint);background:var(--mint);color:#16231b}.btn.primary:hover{background:var(--mint2)}.btn.ghost{background:transparent}.btn.danger{color:var(--red)}.btn.small{padding:7px 10px;font-size:10px}.btn.block{width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;min-width:0}.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.card-head h2{font-size:13px;margin:0;font-weight:750}.subtle{font-size:10px;color:var(--muted)}.grid{display:grid;gap:14px}.grid.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:15px}.metric{background:linear-gradient(145deg,#1d2620,#171d19);border:1px solid var(--line);border-radius:15px;padding:17px}.metric small{display:block;color:var(--muted);font-size:10px;margin-bottom:10px}.metric strong{display:block;font-size:25px;letter-spacing:-.04em;font-weight:760}.metric span{display:block;font-size:10px;color:#78877d;margin-top:3px}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);gap:14px}.stack{display:grid;gap:14px}.empty{border:1px dashed #3a4740;border-radius:14px;text-align:center;padding:35px 20px;color:var(--muted);font-size:12px}.empty strong{display:block;color:#dce7df;font-size:13px;margin-bottom:7px}.empty .hint{font-size:10px;margin-top:8px}
+.steps{display:grid;gap:12px}.step{display:flex;gap:12px;align-items:flex-start}.step-num{flex:none;width:25px;height:25px;border:1px solid #405449;border-radius:9px;color:var(--mint);display:grid;place-items:center;font-size:10px;font-weight:800}.step strong{display:block;font-size:11px;margin-bottom:2px}.step p{margin:0;color:var(--muted);font-size:10px}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:13px}table{width:100%;border-collapse:collapse;min-width:580px}th{text-align:left;color:#839188;background:#1b221e;font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:12px 13px;font-weight:800;white-space:nowrap}td{padding:12px 13px;border-top:1px solid #28312b;font-size:11px;color:#d7e1d9;vertical-align:middle}tbody tr:hover{background:#1b231e}td small{display:block;color:var(--muted);font-size:9px;margin-top:2px}.right{text-align:right}.number{font-variant-numeric:tabular-nums}.tag{display:inline-flex;align-items:center;border-radius:100px;padding:4px 8px;font-size:9px;background:#222d26;color:#b8c8bd}.tag.mint{background:#21392c;color:var(--mint)}.tag.red{background:#382421;color:var(--red)}.tag.amber{background:#352e20;color:var(--amber)}.tag.blue{background:#202d3b;color:var(--blue)}.row-actions{display:flex;gap:5px;justify-content:flex-end}.icon-btn{width:28px;height:28px;border:1px solid var(--line);background:transparent;border-radius:8px;color:#94a398}.icon-btn:hover{color:var(--red);border-color:#85544f}
+.notice{border:1px solid #3b4e43;background:#1b2921;border-radius:13px;padding:14px 16px;color:#c6d9cd;font-size:11px}.notice strong{color:var(--mint);display:block;margin-bottom:4px}.notice.warn{border-color:#5a4930;background:#2c271d;color:#ddc99f}.notice.bad{border-color:#63413d;background:#2b201f;color:#e2b0aa}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field{display:grid;gap:6px;min-width:0}.field.full{grid-column:1/-1}.field label{font-size:10px;color:#a5b2a9;font-weight:700}.field input,.field select,.field textarea{width:100%;border:1px solid #354139;background:#111713;color:var(--text);border-radius:10px;padding:10px 11px;outline:none;font-size:11px;min-width:0}.field textarea{min-height:80px;resize:vertical}.field input:focus,.field select:focus,.field textarea:focus{border-color:#80c8a4;box-shadow:0 0 0 3px #80c8a41c}.field select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#98a79d 50%),linear-gradient(135deg,#98a79d 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}.field-hint{font-size:9px;color:#728076}
+.modal-backdrop{position:fixed;inset:0;background:#050806b8;backdrop-filter:blur(8px);display:none;place-items:center;padding:16px;z-index:30}.modal-backdrop.open{display:grid}.modal{width:min(620px,100%);max-height:90vh;overflow:auto;background:#18201b;border:1px solid #3a4940;border-radius:19px;padding:21px;box-shadow:0 30px 90px #0009}.modal-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:18px}.modal-head h2{font-size:17px;margin:0}.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+.agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.agent{border:1px solid var(--line);background:#1a211c;border-radius:13px;padding:14px}.agent strong{display:block;font-size:11px;margin-bottom:8px}.agent p{color:var(--muted);font-size:10px;margin:0}.agent .state{color:var(--mint);font-size:9px;margin-top:10px}
+.result-order{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}.result-order:first-child{border-top:0}.result-order strong{font-size:12px}.result-order small{display:block;color:var(--muted);font-size:10px}.result-order .price{text-align:right;font-size:12px;font-weight:750}.result-order .price small{font-weight:400}.log{max-height:340px;overflow:auto;display:grid;gap:8px}.log-item{background:#121814;border:1px solid #28332b;border-radius:10px;padding:10px 12px;font-size:10px}.log-item b{color:var(--mint2)}.log-item p{margin:5px 0 0;color:var(--muted)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow:auto}.tabs button{background:none;border:0;color:var(--muted);padding:9px 12px;font-size:10px;white-space:nowrap;border-bottom:2px solid transparent}.tabs button.active{color:var(--mint);border-bottom-color:var(--mint)}
+.import-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.file{max-width:260px;font-size:10px;color:var(--muted)}.file::file-selector-button{background:#253129;color:#dbe8df;border:1px solid var(--line);padding:8px 11px;border-radius:9px;margin-right:8px;font-size:10px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:11px 15px;border:1px solid #45614f;background:#1c2a21;color:#d7f0e0;border-radius:12px;z-index:50;font-size:11px;display:none;max-width:90vw;box-shadow:0 12px 40px #0008}
+footer{color:#5f6e64;font-size:9px;margin-top:27px;text-align:center}
+@media(max-width:1100px){.shell{grid-template-columns:210px minmax(0,1fr)}.grid.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}}
+@media(max-width:720px){.shell{display:block}aside{padding:12px 12px 9px;border-right:0;border-bottom:1px solid var(--line);gap:10px;position:sticky;top:0;z-index:10}.brand{padding:0 4px}.brand-mark{width:31px;height:31px}.nav-label,.side-bottom{display:none}.nav{display:flex;overflow-x:auto;padding-bottom:2px}.nav button{flex:none;padding:9px 11px;font-size:10px}.nav .ico{width:auto}main{padding:19px 13px 35px}.topbar{margin-bottom:21px}.page-head{align-items:flex-start;flex-direction:column}.agent-grid{grid-template-columns:1fr}.card{padding:15px}.metric{padding:13px}.metric strong{font-size:21px}}
+@media(max-width:420px){.grid.metrics{gap:7px}.metric small{font-size:9px}.metric strong{font-size:19px}.top-right{gap:5px}.company-pill{max-width:125px}.conn{padding:7px 8px;font-size:9px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.actions{width:100%}.actions .btn{flex:1}}
 </style>
 </head>
-<body><main class="app">
-<header><div class="brand"><div class="logo">M</div><div><strong>Production Agents</strong><small>Учебный мультиагентный симулятор</small></div></div><div class="headright"><span id="connection" class="pill">Подключение Ollama…</span></div></header>
-<div class="layout">
-<aside class="panel">
-<h2 class="panel-title">Параметры производства</h2>
-<div class="control"><span class="control-name">Выпуск / день</span><div class="stepper"><button data-step="daily" data-delta="-10">−</button><output id="daily">120</output><button data-step="daily" data-delta="10">+</button></div></div>
-<div class="control"><span class="control-name">Бюджет, ₽</span><div class="stepper"><button data-step="budget" data-delta="-5000">−</button><output id="budget">60 000</output><button data-step="budget" data-delta="5000">+</button></div></div>
-<div class="control"><span class="control-name">Задержка, дни</span><div class="stepper"><button data-step="delay" data-delta="-1">−</button><output id="delay">0</output><button data-step="delay" data-delta="1">+</button></div></div>
-<div class="section">Сценарий</div><div class="presets">
-<button class="chip active" data-preset="normal">Обычный</button><button class="chip" data-preset="surge">Рост выпуска</button><button class="chip" data-preset="delay">Задержка</button><button class="chip" data-preset="shortage">Дефицит</button><button class="chip" data-preset="budget">Малый бюджет</button>
-</div>
-<div class="section">Остатки на складе</div><div id="stocks"></div>
-<div class="section">Языковая модель</div><div class="modelbox"><button id="modelButton" class="modelbutton" type="button"><span id="modelLabel">Автовыбор модели</span><span>⌄</span></button><div id="modelMenu" class="modelmenu"></div></div>
-<button id="run" class="primary" type="button" disabled>Ожидание подключения Ollama</button>
-<div class="foot">Встроенные материалы и поставщики — только демонстрационный набор. Это не данные реального предприятия.</div>
+<body>
+<div class="shell">
+<aside>
+ <div class="brand"><div class="brand-mark">P</div><div><strong>PRODUCTION AGENTS</strong><small>Планирование и снабжение</small></div></div>
+ <div><div class="nav-label">Рабочее пространство</div><nav class="nav" id="nav">
+  <button data-page="overview" class="active"><span class="ico">◫</span>Обзор</button>
+  <button data-page="materials"><span class="ico">▤</span>Склад и материалы</button>
+  <button data-page="production"><span class="ico">⚙</span>Производство</button>
+  <button data-page="suppliers"><span class="ico">⇄</span>Поставщики</button>
+  <button data-page="analysis"><span class="ico">✳</span>ИИ-аналитика</button>
+  <button data-page="data"><span class="ico">▧</span>Данные и настройки</button>
+ </nav></div>
+ <div class="side-bottom"><b>Локальная система</b>Данные остаются на этом компьютере.<br>Заказы поставщикам автоматически не отправляются.</div>
 </aside>
-<section class="panel">
-<div class="hero"><div><h1>План закупки</h1><p>Что, сколько и у кого заказать.</p></div><span id="status" class="status">Ожидание</span></div>
-<div id="empty" class="empty">Подключи Ollama и выбери установленную модель.<br>Пока ИИ не ответит, заявка не будет создана.</div>
-<div id="results" hidden>
-<div class="metrics"><div class="metric"><span>Сумма закупки</span><strong id="cost">—</strong></div><div class="metric"><span>Остаток бюджета</span><strong id="remaining">—</strong></div><div class="metric"><span>Раундов</span><strong id="rounds">—</strong></div></div>
-<div class="section">Заказать</div><div id="orders" class="orders"></div><div id="issues" class="callout" hidden></div>
-<div class="bottom"><button id="approve" class="approve" disabled>Подтвердить заявку</button><button id="again" class="secondary">Пересчитать</button></div>
-<div id="approval" class="callout good" hidden></div>
-<div class="section">Работа агентов</div><div id="agents" class="agents"></div>
-<details><summary>Показать обмен сообщениями агентов</summary><div id="messages" class="log"></div></details>
-<div class="bottom"><span class="muted" style="font-size:10px">Оцени результат — это сохранится как опыт.</span><div><button id="good" class="secondary">Верно</button> <button id="bad" class="secondary">Ошибка</button></div></div>
+<main>
+ <div class="topbar"><div class="crumb" id="crumb">РАБОЧЕЕ ПРОСТРАНСТВО / ОБЗОР</div><div class="top-right"><span class="conn"><i class="dot" id="connDot"></i><span id="connText">Проверка Ollama</span></span><span class="company-pill" id="companyPill">Предприятие не настроено</span></div></div>
+ <div id="content"></div>
+ <footer>PRODUCTION AGENTS · МУЛЬТИАГЕНТНАЯ СИСТЕМА ПЛАНИРОВАНИЯ · ЛОКАЛЬНАЯ СИМУЛЯЦИЯ</footer>
+</main>
 </div>
-<div class="foot">Учебная симуляция на явно обозначенных демонстрационных данных. Реальные закупки не выполняются.</div>
-</section>
-</div></main><div id="toast" class="toast"></div>
+<div class="modal-backdrop" id="modal"><div class="modal"><div class="modal-head"><h2 id="modalTitle">Добавить запись</h2><button class="icon-btn" id="modalClose">✕</button></div><form id="modalForm"><div class="form-grid" id="modalFields"></div><div class="modal-actions"><button class="btn ghost" type="button" id="modalCancel">Отмена</button><button class="btn primary" type="submit">Сохранить запись</button></div></form></div></div>
+<div class="toast" id="toast"></div>
 <script>
-const $=id=>document.getElementById(id);let state=null,latestRun=null,model=null,modelList=[];
-const fmt=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(n);
-const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function toast(s){$("toast").textContent=s;$("toast").style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").style.display="none",3000)}
-async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка");return d}
-const values={daily:120,budget:60000,delay:0,stocks:{}};
-function showValues(){["daily","budget","delay"].forEach(k=>$(k).textContent=fmt(values[k]));document.querySelectorAll("[data-step]").forEach(b=>{const k=b.dataset.step;b.disabled=(k==="delay"&&b.dataset.delta==="-1"&&values[k]===0)||(k==="budget"&&b.dataset.delta==="-5000"&&values[k]===0)||(k==="daily"&&b.dataset.delta==="-10"&&values[k]<=10)})}
-function renderStocks(items){$("stocks").innerHTML=items.map(x=>'<div class="stock"><div><strong>'+safe(x.name)+'</strong><small>'+safe(x.unit)+'</small></div><div class="stepper"><button data-stock="'+safe(x.sku)+'" data-delta="-10">−</button><output>'+fmt(x.stock)+'</output><button data-stock="'+safe(x.sku)+'" data-delta="10">+</button></div></div>').join("");}
-document.addEventListener("click",e=>{const b=e.target.closest("[data-step]");if(b){const k=b.dataset.step;values[k]=Math.max(k==="daily"?10:0,Math.min(k==="daily"?100000:k==="delay"?365:1000000000,values[k]+Number(b.dataset.delta)));showValues()}const st=e.target.closest("[data-stock]");if(st){const sku=st.dataset.stock;values.stocks[sku]=Math.max(0,Math.min(1e9,values.stocks[sku]+Number(st.dataset.delta)));const row=st.parentElement;row.querySelector("output").textContent=fmt(values.stocks[sku])}});
-function selectModel(name){model=name;$("modelLabel").textContent=name||"Автовыбор модели";$("modelMenu").classList.remove("open")}
-$("modelButton").onclick=()=>$("modelMenu").classList.toggle("open");
-async function loadModels(){try{const d=await api("/api/models");modelList=d.models||[];const ok=!!(d.available&&modelList.length);$("connection").textContent=ok?"Ollama подключена · "+modelList.length:(d.error||"Ollama не подключена");$("connection").classList.toggle("online",ok);$("run").disabled=!ok;$("run").textContent=ok?"Сформировать план закупки →":"Ожидание подключения Ollama";$("modelMenu").innerHTML=modelList.map(x=>'<button class="modeloption" data-model="'+safe(x)+'">'+safe(x)+'</button>').join("")||'<div class="modeloption">Модели не найдены</div>';if(!model&&modelList.length)selectModel(modelList[0]);$("modelMenu").querySelectorAll("[data-model]").forEach(b=>b.onclick=()=>selectModel(b.dataset.model));if(!ok)$("empty").textContent=d.error||"Ollama не подключена. Запуск агентов заблокирован."}catch(e){$("connection").textContent="Ollama недоступна";$("run").disabled=true;$("empty").textContent="Нет соединения с Ollama. Результаты не будут подменяться расчётами без ИИ."}}
-async function load(){state=await api("/api/state");values.daily=state.production.daily_units;values.budget=state.production.budget;values.delay=state.production.extra_delay_days;state.materials.forEach(x=>values.stocks[x.sku]=x.stock);showValues();renderStocks(state.materials);await loadModels()}
-const agentTitle={analyst:"Аналитик",supplier:"Снабженец",coordinator:"Координатор"};
-function render(r){latestRun=r;$("empty").hidden=true;$("results").hidden=false;const c=r.coordination;$("status").textContent=c.status==="READY_FOR_APPROVAL"?"Готово к подтверждению":c.status==="NO_PURCHASE_NEEDED"?"Закупка не нужна":"Нужна проверка";$("status").className="status "+(c.can_approve?"ready":c.status==="NEEDS_REVIEW"?"bad":"");$("cost").textContent=fmt(r.proposal.total_cost)+" ₽";$("remaining").textContent=fmt(r.proposal.budget_remaining)+" ₽";$("rounds").textContent=r.rounds;
-$("orders").innerHTML=r.proposal.orders.length?r.proposal.orders.map(o=>'<article class="order"><div><div class="order-name">'+safe(o.material)+'</div><div class="order-sub">'+fmt(o.total_cost)+' ₽ · '+o.lead_time_days+' дн.</div></div><div class="order-supplier">'+safe(o.supplier)+'</div><div class="order-qty"><strong>'+fmt(o.quantity)+' '+safe(o.unit)+'</strong><small>к закупке</small></div></article>').join(""):'<div class="callout good">Закупка сейчас не требуется.</div>';
-const notes=[...(c.issues||[]),...(r.warnings||[])];$("issues").hidden=!notes.length;$("issues").textContent=notes.join(" · ");$("issues").className="callout "+(c.can_approve?"good":"bad");
-$("agents").innerHTML=Object.entries(r.agents).map(([k,a])=>{const actual=a.mode==="ollama"&&a.llm_call_ms>0;const label=actual?"Модель вызвана · "+(a.llm_call_ms/1000).toFixed(1)+" сек":"Вызов модели не подтверждён";return '<article class="agent"><strong>'+agentTitle[k]+'</strong><span class="'+(actual?"ok":a.llm_error?"err":"")+'">'+label+'</span>'+(a.llm_error?'<span class="err">'+safe(a.llm_error.slice(0,140))+'</span>':"")+'</article>'}).join("");
-$("messages").innerHTML=r.messages.map(m=>'<div class="logrow"><b>'+safe(m.sender)+' → '+safe(m.recipient)+'</b> · '+safe(m.subject)+'<div class="muted" style="margin-top:4px">'+safe(m.payload.summary||m.payload.instruction||m.payload.headline||m.message_type)+'</div></div>').join("");
-$("approve").disabled=!c.can_approve||!!r.approval;$("approval").hidden=!r.approval;if(r.approval)$("approval").textContent="Заявка подтверждена в симуляторе."}
-function inputs(){return {daily_units:values.daily,budget:values.budget,extra_delay_days:values.delay,stocks:values.stocks}}
-async function run(){if(!model||!modelList.includes(model)){toast("Сначала подключи Ollama и выбери модель");return}const b=$("run");b.disabled=true;b.textContent="Три агента анализируют…";$("status").textContent="Ожидание ответов Ollama";try{const r=await api("/api/run",{inputs:inputs(),model});render(r);toast("Все агенты получили ответы от Ollama")}catch(e){$("status").textContent="Нет результата";$("status").className="status bad";$("empty").hidden=false;$("results").hidden=true;$("empty").textContent=e.message;toast(e.message)}finally{b.disabled=!modelList.length;b.textContent=b.disabled?"Ожидание подключения Ollama":"Сформировать план закупки →"}}
-$("run").onclick=run;$("again").onclick=run;
-document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const p={normal:{daily:120,budget:60000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},surge:{daily:230,budget:90000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},delay:{daily:120,budget:60000,delay:3,stocks:{steel:420,polymer:180,packaging:500}},shortage:{daily:120,budget:60000,delay:0,stocks:{steel:80,polymer:180,packaging:500}},budget:{daily:120,budget:15000,delay:0,stocks:{steel:420,polymer:180,packaging:500}}}[b.dataset.preset];values.daily=p.daily;values.budget=p.budget;values.delay=p.delay;values.stocks={...p.stocks};showValues();renderStocks(state.materials.map(x=>({...x,stock:values.stocks[x.sku]})));document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("active",x===b))});
-$("approve").onclick=async()=>{if(!latestRun)return;try{const d=await api("/api/approve",{run_id:latestRun.run_id});render(d.run);toast("Подтверждено в симуляторе")}catch(e){toast(e.message)}};
-async function feedback(rating){if(!latestRun)return;try{await api("/api/feedback",{run_id:latestRun.run_id,rating,comment:""});toast("Оценка сохранена")}catch(e){toast(e.message)}}
-$("good").onclick=()=>feedback("good");$("bad").onclick=()=>feedback("bad");
-load().catch(e=>toast(e.message));
-</script></body></html>
+const $=id=>document.getElementById(id);
+let workspace=null, page="overview", models=[], selectedModel="", latestRun=null, analysisTab="orders";
+const pageNames={overview:"Обзор",materials:"Склад и материалы",production:"Производство",suppliers:"Поставщики",analysis:"ИИ-аналитика",data:"Данные и настройки"};
+const titles={
+ overview:["Панель предприятия","Сводная картина склада, производства и снабжения."],
+ materials:["Склад и материалы","Номенклатура сырья, фактические остатки и история складских движений."],
+ production:["Производство","Изделия, спецификации сырья и задания производственного плана."],
+ suppliers:["Поставщики и предложения","Контрагенты и условия поставок по каждому материалу."],
+ analysis:["ИИ-аналитика и план закупок","Три агента анализируют реальные данные рабочей области и согласуют предложение."],
+ data:["Данные и настройки","Профиль предприятия, параметры планирования, импорт и резервная копия данных."]
+};
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=(n,c=workspace?.company?.currency||"RUB")=>new Intl.NumberFormat("ru-RU",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(n)||0);
+const num=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:3}).format(Number(n)||0);
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
+function showToast(message){$("toast").textContent=message;$("toast").style.display="block";clearTimeout(showToast.t);showToast.t=setTimeout(()=>$("toast").style.display="none",3200)}
+async function api(url,body,method){const response=await fetch(url,{method:method||(body?"POST":"GET"),headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok){const e=new Error(data.error||"Ошибка запроса");e.status=response.status;e.code=data.code;throw e}return data}
+function stockOf(material){let stock=Number(material.opening_stock)||0;workspace.movements.filter(m=>m.material_id===material.id).forEach(m=>{if(m.type==="receipt"||m.type==="adjustment")stock+=Number(m.quantity);else if(m.type==="consumption")stock-=Number(m.quantity)});return stock}
+function setPage(next){page=next;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));renderPage()}
+function pageHead(actions=""){const [title,subtitle]=titles[page];return '<div class="page-head"><div><h1>'+title+'</h1><p>'+subtitle+'</p></div><div class="actions">'+actions+'</div></div>'}
+function emptyBox(title,description,button){return '<div class="empty"><strong>'+title+'</strong>'+description+(button||"")+'</div>'}
+function table(headers,rows,empty){if(!rows.length)return emptyBox(empty[0],empty[1],empty[2]||"");return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'}
+function deleteButton(section,id){return '<div class="row-actions"><button class="icon-btn" title="Удалить" data-delete="'+section+'" data-id="'+esc(id)+'">×</button></div>'}
+function matName(id){return workspace.materials.find(x=>x.id===id)?.name||"—"}
+function prodName(id){return workspace.products.find(x=>x.id===id)?.name||"—"}
+function supplierName(id){return workspace.suppliers.find(x=>x.id===id)?.name||"—"}
+function currentCoverage(){return workspace.materials.map(m=>({m,stock:stockOf(m)}))}
+function readiness(){
+ const missing=[];
+ if(!workspace.company.name.trim())missing.push("Укажите предприятие");
+ if(!workspace.materials.length)missing.push("Добавьте материалы");
+ if(!workspace.products.length)missing.push("Добавьте изделия");
+ if(!workspace.bom.length)missing.push("Заполните состав изделий (нормы сырья)");
+ if(!workspace.production_orders.length&&!workspace.movements.some(x=>x.type==="consumption"))missing.push("Добавьте план выпуска или историю расхода");
+ return missing;
+}
+async function loadModels(){
+ try{const d=await api("/api/models");models=d.models||[];const online=!!d.available&&models.length>0;$("connDot").classList.toggle("on",online);$("connText").textContent=online?"Ollama · "+models.length+" моделей":"Ollama не готова";if(!selectedModel&&models.length)selectedModel=models[0]}catch(e){models=[];$("connDot").classList.remove("on");$("connText").textContent="Ollama недоступна"}
+}
+async function saveWorkspace(silent=false){
+ const result=await api("/api/workspace",workspace,"PUT");workspace=result.workspace;
+ $("companyPill").textContent=workspace.company.name||"Предприятие не настроено";
+ latestRun=null;
+ if(!silent)showToast("Данные предприятия сохранены");
+}
+async function loadWorkspace(){const d=await api("/api/workspace");workspace=d.workspace;$("companyPill").textContent=workspace.company.name||"Предприятие не настроено"}
+function renderPage(){
+ $("crumb").textContent="РАБОЧЕЕ ПРОСТРАНСТВО / "+pageNames[page].toUpperCase();
+ if(page==="overview")renderOverview();
+ if(page==="materials")renderMaterials();
+ if(page==="production")renderProduction();
+ if(page==="suppliers")renderSuppliers();
+ if(page==="analysis")renderAnalysis();
+ if(page==="data")renderData();
+}
+function renderOverview(){
+ const counts=currentCoverage(), low=counts.filter(x=>x.stock<=Number(x.m.minimum_stock));
+ const totalMovements=workspace.movements.length, active=workspace.production_orders.filter(x=>["planned","in_progress"].includes(x.status)).length;
+ const offerCount=workspace.offers.length, gaps=workspace.materials.filter(m=>!workspace.offers.some(o=>o.material_id===m.id)).length;
+ let rows=low.slice(0,6).map(({m,stock})=>'<tr><td><b>'+esc(m.name)+'</b><small>'+esc(m.sku)+'</small></td><td>'+esc(m.unit)+'</td><td class="number">'+num(stock)+'</td><td class="number">'+num(m.minimum_stock)+'</td><td><span class="tag red">Ниже минимума</span></td></tr>');
+ const complete=readiness();
+ $("content").innerHTML=pageHead('<button class="btn primary" onclick="setPage(\\'analysis\\')">Запустить анализ ИИ →</button>')+
+ '<div class="grid metrics">'+
+ '<div class="metric"><small>Материалы в номенклатуре</small><strong>'+workspace.materials.length+'</strong><span>позиций сырья</span></div>'+
+ '<div class="metric"><small>Задания производства</small><strong>'+active+'</strong><span>активных планов выпуска</span></div>'+
+ '<div class="metric"><small>Поставщики</small><strong>'+workspace.suppliers.length+'</strong><span>'+offerCount+' предложений по сырью</span></div>'+
+ '<div class="metric"><small>Складские движения</small><strong>'+totalMovements+'</strong><span>записей поступления и расхода</span></div></div>'+
+ '<div class="cols"><div class="stack"><section class="card"><div class="card-head"><h2>Состояние складских запасов</h2><span class="subtle">'+low.length+' ниже минимального уровня</span></div>'+
+ (rows.length?table(["Материал","Ед.","Остаток","Минимум","Статус"],rows,[]):emptyBox("Склад ещё не заполнен","Добавьте номенклатуру и внесите начальные остатки.",'<button class="btn primary" onclick="setPage(\\'materials\\')">Открыть склад</button>'))+
+ '</section><section class="card"><div class="card-head"><h2>Производственный контур</h2><span class="subtle">Связанные данные</span></div><div class="steps">'+
+ '<div class="step"><span class="step-num">1</span><div><strong>Склад и номенклатура</strong><p>'+workspace.materials.length+' материалов · '+workspace.movements.length+' складских движений</p></div></div>'+
+ '<div class="step"><span class="step-num">2</span><div><strong>Нормы расхода сырья</strong><p>'+workspace.bom.length+' строк спецификации для '+workspace.products.length+' изделий</p></div></div>'+
+ '<div class="step"><span class="step-num">3</span><div><strong>Производственный план</strong><p>'+active+' активных заданий выпуска</p></div></div>'+
+ '<div class="step"><span class="step-num">4</span><div><strong>Снабжение</strong><p>'+workspace.suppliers.length+' поставщиков · '+offerCount+' ценовых предложений</p></div></div></div></section></div>'+
+ '<div class="stack"><section class="card"><div class="card-head"><h2>Подготовка системы</h2><span class="tag '+(complete.length?"amber":"mint")+'">'+(complete.length?"Нужны данные":"Готово к анализу")+'</span></div>'+
+ (complete.length?'<div class="notice warn"><strong>Не хватает исходных данных</strong>'+complete.map(x=>'• '+esc(x)).join("<br>")+'</div>':'<div class="notice"><strong>Рабочая область готова</strong>Можно передать данные трём агентам для анализа и согласования закупки.</div>')+
+ '<div style="height:14px"></div><button class="btn block" onclick="setPage(\\'data\\')">Настроить предприятие и данные</button><div style="height:8px"></div><button class="btn primary block" '+(complete.length?"disabled":"")+' onclick="setPage(\\'analysis\\')">Перейти к ИИ-анализу</button></section>'+
+ '<section class="card"><div class="card-head"><h2>Что делает система</h2></div><div class="steps">'+
+ '<div class="step"><span class="step-num">A</span><div><strong>Аналитик</strong><p>Прогнозирует расход сырья и выявляет риск дефицита.</p></div></div>'+
+ '<div class="step"><span class="step-num">B</span><div><strong>Снабженец</strong><p>Сравнивает предложения поставщиков и обосновывает выбор.</p></div></div>'+
+ '<div class="step"><span class="step-num">C</span><div><strong>Координатор</strong><p>Проверяет бюджет, сроки и риски, возвращает спорные решения на пересмотр.</p></div></div></div></section></div></div>';
+}
+function renderMaterials(){
+ const rows=workspace.materials.map(m=>{const stock=stockOf(m);return '<tr><td><b>'+esc(m.name)+'</b><small>'+esc(m.sku)+'</small></td><td>'+esc(m.unit)+'</td><td class="number">'+num(stock)+'</td><td class="number">'+num(m.minimum_stock)+'</td><td class="number">'+num(m.safety_stock)+'</td><td><span class="tag '+(stock<=m.minimum_stock?"red":"mint")+'">'+(stock<=m.minimum_stock?"Требует внимания":"В норме")+'</span></td><td>'+deleteButton("materials",m.id)+'</td></tr>'});
+ const movements=workspace.movements.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12).map(m=>'<tr><td>'+esc(m.date)+'</td><td>'+esc(matName(m.material_id))+'</td><td>'+({receipt:"Поступление",consumption:"Расход",adjustment:"Корректировка"}[m.type])+'</td><td class="number">'+num(m.quantity)+'</td><td>'+esc(m.note||"—")+'</td><td>'+deleteButton("movements",m.id)+'</td></tr>');
+ $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\\'movement\\')">+ Складское движение</button><button class="btn primary" onclick="openForm(\\'material\\')">+ Добавить материал</button>')+
+ '<div class="card"><div class="card-head"><h2>Остатки материалов</h2><span class="subtle">Остаток = начальный баланс + движения</span></div>'+
+ table(["Материал / SKU","Единица","Факт. остаток","Минимум","Страховой запас","Состояние",""],rows,["Пока нет материалов","Создайте справочник сырья или импортируйте его из CSV.",'<button class="btn primary" onclick="openForm(\\'material\\')">Добавить первый материал</button>'])+
+ '</div><div style="height:14px"></div><div class="card"><div class="card-head"><h2>Журнал складских движений</h2><span class="subtle">Поступления, расход, корректировки</span></div>'+
+ table(["Дата","Материал","Операция","Количество","Комментарий",""],movements,["Журнал пуст","Здесь появятся записи о получении и расходе сырья.",'<button class="btn" onclick="openForm(\\'movement\\')">Внести движение</button>'])+'</div>';
+}
+function renderProduction(){
+ const productRows=workspace.products.map(p=>'<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.sku)+'</small></td><td>'+esc(p.unit)+'</td><td>'+workspace.bom.filter(x=>x.product_id===p.id).length+' материалов в составе</td><td>'+deleteButton("products",p.id)+'</td></tr>');
+ const bomRows=workspace.bom.map(b=>'<tr><td>'+esc(prodName(b.product_id))+'</td><td>'+esc(matName(b.material_id))+'</td><td class="number">'+num(b.quantity_per_unit)+'</td><td>'+deleteButton("bom",b.id)+'</td></tr>');
+ const orderRows=workspace.production_orders.slice().sort((a,b)=>a.planned_date.localeCompare(b.planned_date)).map(o=>'<tr><td>'+esc(o.planned_date)+'</td><td><b>'+esc(prodName(o.product_id))+'</b><small>'+esc(o.reference||"Без номера")+'</small></td><td class="number">'+num(o.quantity)+'</td><td><span class="tag '+(o.status==="completed"?"mint":o.status==="cancelled"?"red":"blue")+'">'+({planned:"Запланировано",in_progress:"В работе",completed:"Выполнено",cancelled:"Отменено"}[o.status])+'</span></td><td>'+deleteButton("production_orders",o.id)+'</td></tr>');
+ $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\\'product\\')">+ Изделие</button><button class="btn" onclick="openForm(\\'bom\\')">+ Норма сырья</button><button class="btn primary" onclick="openForm(\\'production_order\\')">+ Задание выпуска</button>')+
+ '<div class="stack"><section class="card"><div class="card-head"><h2>Номенклатура готовой продукции</h2><span class="subtle">'+workspace.products.length+' изделий</span></div>'+table(["Изделие / SKU","Единица выпуска","Состав",""],productRows,["Нет изделий","Создайте изделие, которое выпускает предприятие.",'<button class="btn primary" onclick="openForm(\\'product\\')">Добавить изделие</button>'])+'</section>'+
+ '<section class="card"><div class="card-head"><h2>Спецификация (BOM) — нормы расхода</h2><span class="subtle">Сколько сырья требуется на одну единицу изделия</span></div>'+table(["Изделие","Материал","Норма на 1 изделие",""],bomRows,["Спецификация не заполнена","Свяжите готовую продукцию с материалами и укажите норму расхода.",'<button class="btn" onclick="openForm(\\'bom\\')">Добавить норму</button>'])+'</section>'+
+ '<section class="card"><div class="card-head"><h2>План производства</h2><span class="subtle">Задания, влияющие на прогноз потребности в сырье</span></div>'+table(["Дата выпуска","Изделие / задание","Количество","Статус",""],orderRows,["План производства пуст","Добавьте план выпуска или импортируйте список заданий.",'<button class="btn primary" onclick="openForm(\\'production_order\\')">Добавить задание</button>'])+'</section></div>';
+}
+function renderSuppliers(){
+ const supRows=workspace.suppliers.map(s=>'<tr><td><b>'+esc(s.name)+'</b></td><td>'+esc(s.contact||"—")+'</td><td>'+workspace.offers.filter(o=>o.supplier_id===s.id).length+' предложений</td><td>'+deleteButton("suppliers",s.id)+'</td></tr>');
+ const offerRows=workspace.offers.map(o=>'<tr><td>'+esc(supplierName(o.supplier_id))+'</td><td>'+esc(matName(o.material_id))+'</td><td class="number">'+money(o.unit_price,o.currency)+'</td><td>'+o.lead_time_days+' дн.</td><td>'+num(o.min_order_qty)+' / '+num(o.pack_size)+'</td><td>'+num(o.reliability)+'%</td><td>'+deleteButton("offers",o.id)+'</td></tr>');
+ $("content").innerHTML=pageHead('<button class="btn" onclick="openForm(\\'supplier\\')">+ Поставщик</button><button class="btn primary" onclick="openForm(\\'offer\\')">+ Условия поставки</button>')+
+ '<div class="stack"><section class="card"><div class="card-head"><h2>Справочник поставщиков</h2><span class="subtle">'+workspace.suppliers.length+' контрагентов</span></div>'+table(["Поставщик","Контакт","Условия",""],supRows,["Нет поставщиков","Добавьте контрагентов, которые могут поставлять сырьё.",'<button class="btn primary" onclick="openForm(\\'supplier\\')">Добавить поставщика</button>'])+'</section>'+
+ '<section class="card"><div class="card-head"><h2>Коммерческие предложения</h2><span class="subtle">Цена, сроки, MOQ, упаковка, доступная мощность</span></div>'+table(["Поставщик","Материал","Цена","Срок","MOQ / упаковка","Надёжность",""],offerRows,["Нет условий поставки","Свяжите поставщика с материалом и укажите его реальные условия.",'<button class="btn" onclick="openForm(\\'offer\\')">Добавить предложение</button>'])+'</section></div>';
+}
+function renderAnalysis(){
+ const missing=readiness();
+ let resultHtml="";
+ if(latestRun){
+  const r=latestRun,p=r.proposal,c=r.coordination,a=r.agents;
+  const orders=p.orders.map(o=>'<div class="result-order"><div><strong>'+esc(o.material)+' · '+num(o.quantity)+' '+esc(o.unit)+'</strong><small>'+esc(o.supplier)+' · '+o.lead_time_days+' дней · '+money(o.unit_price,o.currency)+' за единицу</small></div><div class="price">'+money(o.total_cost,o.currency)+'<small>Сумма позиции</small></div></div>').join("");
+  const issues=[...(c.issues||[]),...(p.unfulfilled||[]).map(x=>x.material+": "+x.reason)];
+  resultHtml='<div class="grid metrics"><div class="metric"><small>Предлагаемая закупка</small><strong style="font-size:21px">'+money(p.total_cost,p.currency)+'</strong><span>'+p.orders.length+' позиций</span></div><div class="metric"><small>Остаток бюджета</small><strong style="font-size:21px">'+money(p.budget_remaining,p.currency)+'</strong><span>после закупки</span></div><div class="metric"><small>Раунды согласования</small><strong>'+r.rounds+'</strong><span>между агентами</span></div><div class="metric"><small>Статус</small><strong style="font-size:16px">'+(c.can_approve?"Готово":"Проверка")+'</strong><span>'+ (c.can_approve?"ожидает решения человека":"подтверждение заблокировано")+'</span></div></div>'+
+  '<div class="cols"><section class="card"><div class="card-head"><h2>Рекомендация по закупке</h2><span class="tag '+(c.can_approve?"mint":"amber")+'">'+(c.can_approve?"Готово к рассмотрению":"Требует внимания")+'</span></div>'+
+  (orders||emptyBox("Закупка не требуется","По текущим данным система не сформировала позиции к заказу."))+
+  (issues.length?'<div class="notice '+(c.can_approve?"warn":"bad")+'" style="margin-top:14px"><strong>Замечания и риски</strong>'+issues.map(x=>'• '+esc(typeof x==="string"?x:x.reason)).join("<br>")+'</div>':"")+
+  '<div class="notice" style="margin-top:14px"><strong>Вывод координатора</strong>'+esc(c.summary)+'</div>'+
+  (c.can_approve?'<div style="margin-top:14px"><button class="btn primary" id="approveBtn">Подтвердить проект закупки</button></div>':"")+
+  (r.approval?'<div class="notice" style="margin-top:12px"><strong>Подтверждено человеком</strong>'+esc(r.approval.note)+'</div>':"")+'</section>'+
+  '<div class="stack"><section class="card"><div class="card-head"><h2>Прогноз аналитика</h2><span class="subtle">на '+r.analysis.horizon_days+' дней</span></div><p style="font-size:11px;color:#dce8df;margin:0 0 9px">'+esc(a.analyst.note.headline)+'</p>'+
+  (a.analyst.note.risks||[]).map(x=>'<div class="log-item">'+esc(x)+'</div>').join("")+
+  '<div class="subtle" style="margin-top:10px">Принято во внимание: '+r.analysis.active_production_orders+' заданий производства, '+r.analysis.materials.length+' материалов.</div></section>'+
+  '<section class="card"><div class="card-head"><h2>Участники процесса</h2></div><div class="agent-grid" style="grid-template-columns:1fr">'+
+  [['analyst','Аналитик'],['supplier','Снабженец'],['coordinator','Координатор']].map(([key,title])=>'<div class="agent"><strong>'+title+'</strong><p>'+esc(a[key].note.summary||a[key].note.headline||"Ответ получен")+'</p><div class="state">Ollama · '+(a[key].llm_call_ms/1000).toFixed(1)+' сек</div></div>').join("")+
+  '</div></section></div></div>'+
+  '<section class="card" style="margin-top:14px"><div class="card-head"><h2>Коммуникация агентов</h2><span class="subtle">'+r.messages.length+' сообщений · '+r.learning_examples_used+' примеров опыта</span></div><div class="log">'+
+  r.messages.map(m=>'<div class="log-item"><b>'+esc(({analyst:"Аналитик",procurement:"Снабженец",coordinator:"Координатор",human:"Человек"}[m.sender]||m.sender))+' → '+esc(({analyst:"Аналитик",procurement:"Снабженец",coordinator:"Координатор",human:"Человек"}[m.recipient]||m.recipient))+'</b> · '+esc(m.subject)+'<p>'+esc(m.payload.summary||m.payload.handoff||m.payload.headline||m.message_type)+'</p></div>').join("")+'</div></section>'+
+  '<section class="card" style="margin-top:14px"><div class="card-head"><h2>Оценка результата</h2><span class="subtle">Обратная связь попадёт в локальную память опыта</span></div><button class="btn small" onclick="feedback(\\'good\\')">Решение полезное</button> <button class="btn small" onclick="feedback(\\'bad\\')">Есть ошибка</button></section>';
+ }
+ $("content").innerHTML=pageHead('<button class="btn" onclick="setPage(\\'data\\')">Проверить исходные данные</button>')+
+ (missing.length?'<div class="notice warn"><strong>Для запуска анализа необходимо подготовить рабочую область</strong>'+missing.map(x=>'• '+esc(x)).join("<br>")+'</div>':"")+
+ '<section class="card" style="margin:14px 0"><div class="card-head"><h2>Модель и запуск</h2><span class="subtle">Локальная Ollama · без облачных API</span></div>'+
+ '<div class="form-grid"><div class="field"><label>Модель Ollama</label><select id="modelSelect">'+(models.map(m=>'<option value="'+esc(m)+'" '+(m===selectedModel?"selected":"")+'>'+esc(m)+'</option>').join("")||'<option>Модели не найдены</option>')+'</select></div>'+
+ '<div class="field"><label>Данные анализа</label><input disabled value="'+workspace.materials.length+' материалов · '+workspace.production_orders.length+' заданий · '+workspace.offers.length+' предложений"></div></div>'+
+ '<div style="display:flex;gap:10px;align-items:center;margin-top:15px;flex-wrap:wrap"><button id="runBtn" class="btn primary" '+(missing.length||!models.length?"disabled":"")+'>Запустить трёх агентов →</button><span class="subtle">Каждый агент получает отдельную задачу и передаёт результат следующему.</span></div></section>'+
+ (resultHtml?resultHtml:emptyBox("Анализ ещё не запускался","После загрузки данных система сформирует прогноз потребности, сравнит предложения поставщиков и подготовит проект закупки.",'<button class="btn primary" onclick="setPage(\\'materials\\')">Заполнить складские данные</button>'));
+ const modelSelect=$("modelSelect");if(modelSelect)modelSelect.onchange=()=>selectedModel=modelSelect.value;
+ const runBtn=$("runBtn");if(runBtn)runBtn.onclick=runAnalysis;
+ const approveBtn=$("approveBtn");if(approveBtn)approveBtn.onclick=approveRun;
+}
+async function runAnalysis(){
+ if(!selectedModel)return;const b=$("runBtn");b.disabled=true;b.textContent="Агенты анализируют данные…";
+ try{const r=await api("/api/run",{model:selectedModel});latestRun=r;renderAnalysis();showToast("Три агента завершили согласование")}
+ catch(e){latestRun=null;renderAnalysis();showToast(e.message)}
+}
+async function approveRun(){if(!latestRun)return;try{const d=await api("/api/approve",{run_id:latestRun.run_id});latestRun=d.run;renderAnalysis();showToast("Проект закупки подтверждён в симуляторе")}catch(e){showToast(e.message)}}
+async function feedback(rating){if(!latestRun)return;try{await api("/api/feedback",{run_id:latestRun.run_id,rating,comment:""});showToast("Оценка сохранена в памяти опыта")}catch(e){showToast(e.message)}}
+const field=(name,label,type="text",opts={})=>({name,label,type,...opts});
+const definitions={
+ material:{title:"Новый материал",section:"materials",fields:[field("sku","Артикул / код"),field("name","Название"),field("unit","Единица измерения","text",{placeholder:"кг, м, шт."}),field("opening_stock","Начальный остаток","number",{min:0,step:"any",value:0}),field("minimum_stock","Минимальный остаток","number",{min:0,step:"any",value:0}),field("safety_stock","Страховой остаток","number",{min:0,step:"any",value:0}),field("notes","Примечание","text",{full:true,optional:true})]},
+ movement:{title:"Складское движение",section:"movements",fields:[field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("type","Операция","select",{options:()=>[["receipt","Поступление"],["consumption","Расход"],["adjustment","Корректировка (+)"]]}),field("date","Дата","date",{value:today()}),field("quantity","Количество","number",{min:0.000001,step:"any"}),field("note","Основание / комментарий","text",{full:true,optional:true})]},
+ product:{title:"Новое изделие",section:"products",fields:[field("sku","Артикул / код"),field("name","Название изделия"),field("unit","Единица выпуска","text",{value:"шт."})]},
+ bom:{title:"Норма расхода сырья",section:"bom",fields:[field("product_id","Готовое изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("quantity_per_unit","Количество сырья на одну единицу изделия","number",{min:0.000001,step:"any"})]},
+ production_order:{title:"Задание производственного плана",section:"production_orders",fields:[field("product_id","Изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("quantity","План выпуска","number",{min:0.000001,step:"any"}),field("planned_date","Дата выпуска","date",{value:today()}),field("status","Статус","select",{value:"planned",options:()=>[["planned","Запланировано"],["in_progress","В работе"],["completed","Выполнено"],["cancelled","Отменено"]]}),field("reference","Номер производственного задания","text",{full:true,optional:true})]},
+ supplier:{title:"Новый поставщик",section:"suppliers",fields:[field("name","Название поставщика"),field("contact","Контакт / телефон / почта","text",{optional:true}),field("notes","Примечание","text",{full:true,optional:true})]},
+ offer:{title:"Предложение поставщика",section:"offers",fields:[field("supplier_id","Поставщик","select",{options:()=>workspace.suppliers.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("unit_price","Цена за единицу","number",{min:0,step:"any"}),field("currency","Валюта","text",{value:workspace.company.currency||"RUB"}),field("lead_time_days","Срок поставки, дней","number",{min:1,step:1}),field("min_order_qty","Минимальный объём заказа","number",{min:0,step:"any",value:0}),field("pack_size","Размер упаковки","number",{min:0.000001,step:"any",value:1}),field("max_quantity","Доступный / максимальный объём","number",{min:0,step:"any",value:1000000000}),field("reliability","Надёжность, %","number",{min:0,max:100,step:"any",value:95})]}
+};
+let currentForm=null;
+function openForm(type){
+ const def=definitions[type];if(!def)return;
+ for(const f of def.fields){if(f.type==="select"&&!f.options().length){showToast("Сначала заполните связанные справочники.");return}}
+ currentForm=type;$("modalTitle").textContent=def.title;
+ $("modalFields").innerHTML=def.fields.map(f=>{let control="";
+ if(f.type==="select"){control='<select name="'+f.name+'" required>'+f.options().map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join("")+'</select>'}
+ else control='<input name="'+f.name+'" type="'+f.type+'" '+(f.min!==undefined?'min="'+f.min+'"':"")+' '+(f.max!==undefined?'max="'+f.max+'"':"")+' '+(f.step?'step="'+f.step+'"':"")+' '+(f.value!==undefined?'value="'+esc(f.value)+'"':"")+' '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'"':"")+' '+(!f.optional?"required":"")+'>';
+ return '<div class="field '+(f.full?"full":"")+'"><label>'+f.label+'</label>'+control+'</div>'}).join("");
+ $("modal").classList.add("open");
+}
+function closeModal(){$("modal").classList.remove("open");currentForm=null}
+$("modalClose").onclick=closeModal;$("modalCancel").onclick=closeModal;
+$("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal()});
+$("modalForm").onsubmit=async e=>{
+ e.preventDefault();const def=definitions[currentForm],fd=new FormData(e.target),row={id:crypto.randomUUID()};
+ for(const f of def.fields){let v=fd.get(f.name);if(f.type==="number")v=Number(v);row[f.name]=v??""}
+ workspace[def.section].push(row);
+ try{await saveWorkspace(true);closeModal();renderPage();showToast("Запись добавлена")}catch(err){workspace[def.section].pop();showToast(err.message)}
+};
+async function removeRow(section,id){
+ if(!confirm("Удалить запись? Связанные записи тоже могут быть удалены."))return;
+ const idField={materials:["offers","movements","bom"],products:["bom","production_orders"],suppliers:["offers"]};
+ workspace[section]=workspace[section].filter(x=>x.id!==id);
+ if(section==="materials"||section==="products"||section==="suppliers"){
+  (idField[section]||[]).forEach(dep=>{
+   workspace[dep]=workspace[dep].filter(x=>section==="materials"?x.material_id!==id:section==="products"?x.product_id!==id: x.supplier_id!==id);
+  });
+ }
+ try{await saveWorkspace(true);renderPage();showToast("Запись удалена")}catch(e){showToast(e.message)}
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-delete]");if(b)removeRow(b.dataset.delete,b.dataset.id)});
+function renderData(){
+ const s=workspace.settings,c=workspace.company;
+ $("content").innerHTML=pageHead('<button class="btn primary" onclick="saveSettings()">Сохранить параметры</button>')+
+ '<div class="cols"><div class="stack"><section class="card"><div class="card-head"><h2>Профиль предприятия</h2><span class="subtle">Используется в отчётах и расчётах</span></div><div class="form-grid">'+
+ '<div class="field full"><label>Название предприятия</label><input id="companyName" value="'+esc(c.name)+'" placeholder="Например, название вашего предприятия"></div>'+
+ '<div class="field"><label>Основная валюта</label><input id="currency" value="'+esc(c.currency)+'" maxlength="3"></div>'+
+ '<div class="field"><label>Доступный бюджет на закупку</label><input id="budget" type="number" min="0" step="any" value="'+s.budget+'"></div>'+
+ '<div class="field"><label>Горизонт планирования, дней</label><input id="horizon" type="number" min="1" max="365" value="'+s.planning_horizon_days+'"></div>'+
+ '<div class="field"><label>Страховой запас, дней</label><input id="safetyDays" type="number" min="0" max="365" value="'+s.safety_days+'"></div></div></section>'+
+ '<section class="card"><div class="card-head"><h2>Импорт CSV</h2><span class="subtle">Из Excel / учётной системы</span></div>'+
+ '<div class="field"><label>Тип импортируемых данных</label><select id="csvEntity"><option value="materials">Номенклатура материалов</option><option value="products">Готовая продукция</option><option value="suppliers">Поставщики</option><option value="bom">Нормы расхода (BOM)</option><option value="offers">Предложения поставщиков</option><option value="production_orders">План производства</option><option value="movements">Складские движения</option></select></div>'+
+ '<div class="import-row" style="margin-top:12px"><input class="file" id="csvFile" type="file" accept=".csv,text/csv"><button class="btn" onclick="importCSV()">Импортировать CSV</button><button class="btn ghost small" onclick="downloadTemplate()">Скачать шаблон</button></div>'+
+ '<p class="subtle">Файлы CSV должны содержать строку заголовков. Для связанных таблиц используйте SKU материалов, SKU изделий и точные названия поставщиков.</p></section>'+
+ '<section class="card"><div class="card-head"><h2>Резервная копия</h2></div><div class="import-row"><a class="btn" href="/api/export">Экспортировать все данные (JSON)</a><input class="file" type="file" id="jsonFile" accept=".json,application/json"><button class="btn" onclick="importJSON()">Загрузить резервную копию</button></div><p class="subtle">Импорт JSON заменит текущую рабочую область. Перед заменой экспортируйте резервную копию.</p></section></div>'+
+ '<div class="stack"><section class="card"><div class="card-head"><h2>Структура рабочей области</h2><span class="tag mint">Универсальная схема</span></div><div class="steps">'+
+ [['materials','Материалы'],['products','Изделия'],['bom','Строки спецификаций'],['production_orders','Производственные задания'],['suppliers','Поставщики'],['offers','Условия поставки'],['movements','Складские движения']].map(([k,n])=>'<div class="step"><span class="step-num">'+workspace[k].length+'</span><div><strong>'+n+'</strong><p>Записей в справочнике</p></div></div>').join("")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>Как подключить данные</h2></div><div class="steps"><div class="step"><span class="step-num">1</span><div><strong>Загрузите справочники</strong><p>Материалы, продукция, поставщики и цены.</p></div></div><div class="step"><span class="step-num">2</span><div><strong>Добавьте нормы сырья</strong><p>Сколько каждого материала требуется для выпуска изделия.</p></div></div><div class="step"><span class="step-num">3</span><div><strong>Передайте план и остатки</strong><p>Стартовые остатки и движения или история расхода, производственные задания.</p></div></div><div class="step"><span class="step-num">4</span><div><strong>Запустите агентов</strong><p>Аналитик, снабженец и координатор подготовят объяснимый проект закупки.</p></div></div></div></section>'+
+ '<section class="card"><div class="card-head"><h2>Локальная работа</h2></div><p class="subtle">Данные сохраняются на этом компьютере в профиле пользователя. Ollama используется только для анализа и выбора поставщиков. Расчёты и проверка ограничений выполняются локально.</p><button class="btn danger small" onclick="clearWorkspace()">Очистить рабочую область</button></section></div></div>';
+}
+async function saveSettings(){
+ workspace.company.name=$("companyName").value.trim();
+ workspace.company.currency=$("currency").value.trim().toUpperCase()||"RUB";
+ workspace.settings.budget=Number($("budget").value);
+ workspace.settings.planning_horizon_days=Number($("horizon").value);
+ workspace.settings.safety_days=Number($("safetyDays").value);
+ try{await saveWorkspace();renderData()}catch(e){showToast(e.message)}
+}
+const csvHeaders={
+ materials:"sku,name,unit,opening_stock,minimum_stock,safety_stock,notes",
+ products:"sku,name,unit",
+ suppliers:"name,contact,notes",
+ bom:"product_sku,material_sku,quantity_per_unit",
+ offers:"supplier_name,material_sku,unit_price,lead_time_days,min_order_qty,pack_size,max_quantity,reliability,currency",
+ production_orders:"product_sku,quantity,planned_date,status,reference",
+ movements:"material_sku,date,type,quantity,note"
+};
+function downloadTemplate(){const entity=$("csvEntity").value;const blob=new Blob([csvHeaders[entity]+"\\n"],{type:"text/csv;charset=utf-8"});downloadBlob(blob,entity+"-template.csv")}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+async function importCSV(){
+ const file=$("csvFile").files[0];if(!file){showToast("Выбери CSV-файл");return}
+ try{const text=await file.text();const result=await api("/api/import/csv",{entity:$("csvEntity").value,text});workspace=result.workspace;latestRun=null;renderPage();showToast("Импортировано строк: "+result.imported)}catch(e){showToast(e.message)}
+}
+async function importJSON(){
+ const file=$("jsonFile").files[0];if(!file){showToast("Выбери JSON-файл");return}
+ if(!confirm("Заменить текущую рабочую область данными из JSON-файла?"))return;
+ try{const imported=JSON.parse(await file.text());const r=await api("/api/workspace",imported,"PUT");workspace=r.workspace;latestRun=null;renderPage();showToast("Рабочая область загружена")}catch(e){showToast(e.message)}
+}
+async function clearWorkspace(){
+ if(!confirm("Полностью очистить рабочую область? Сначала экспортируй резервную копию, если данные нужны."))return;
+ const fresh={schema_version:1,company:{name:"",currency:"RUB"},settings:{planning_horizon_days:30,safety_days:7,budget:0},materials:[],products:[],bom:[],suppliers:[],offers:[],movements:[],production_orders:[]};
+ try{const r=await api("/api/workspace",fresh,"PUT");workspace=r.workspace;latestRun=null;renderData();showToast("Рабочая область очищена")}catch(e){showToast(e.message)}
+}
+document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
+async function init(){try{await loadWorkspace();await loadModels();renderPage()}catch(e){$("content").innerHTML=emptyBox("Не удалось открыть рабочую область",esc(e.message))}}
+init();
+</script>
+</body>
+</html>
