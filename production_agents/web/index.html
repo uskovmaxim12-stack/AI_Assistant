@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101512">
-<title>METRAN · Закупки</title>
+<title>Production Agents · Закупки</title>
 <style>
 :root{color-scheme:dark;--bg:#0d1210;--surface:#151d19;--surface2:#1b2620;--line:#29372f;--text:#edf4ef;--muted:#91a096;--mint:#9ae6cb;--amber:#e8c27e;--red:#f18d8d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 85% -15%,#1d4938 0,transparent 58%),var(--bg);color:var(--text);min-height:100vh}
@@ -26,7 +26,7 @@ details{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}summar
 </style>
 </head>
 <body><main class="app">
-<header><div class="brand"><div class="logo">M</div><div><strong>METRAN · Procurement AI</strong><small>Автономное управление закупками</small></div></div><div class="headright"><span id="connection" class="pill">Подключение Ollama…</span></div></header>
+<header><div class="brand"><div class="logo">M</div><div><strong>Production Agents</strong><small>Учебный мультиагентный симулятор</small></div></div><div class="headright"><span id="connection" class="pill">Подключение Ollama…</span></div></header>
 <div class="layout">
 <aside class="panel">
 <h2 class="panel-title">Параметры производства</h2>
@@ -38,12 +38,12 @@ details{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}summar
 </div>
 <div class="section">Остатки на складе</div><div id="stocks"></div>
 <div class="section">Языковая модель</div><div class="modelbox"><button id="modelButton" class="modelbutton" type="button"><span id="modelLabel">Автовыбор модели</span><span>⌄</span></button><div id="modelMenu" class="modelmenu"></div></div>
-<button id="run" class="primary" type="button">Сформировать план закупки <span>→</span></button>
-<div class="foot">Модель анализирует ситуацию и выбирает действия. Расчёты и проверка ограничений выполняются отдельно.</div>
+<button id="run" class="primary" type="button" disabled>Ожидание подключения Ollama</button>
+<div class="foot">Встроенные материалы и поставщики — только демонстрационный набор. Это не данные реального предприятия.</div>
 </aside>
 <section class="panel">
 <div class="hero"><div><h1>План закупки</h1><p>Что, сколько и у кого заказать.</p></div><span id="status" class="status">Ожидание</span></div>
-<div id="empty" class="empty">Нажми «Сформировать план закупки».<br>Агенты сами проверят склад, выберут поставщиков и согласуют заявку.</div>
+<div id="empty" class="empty">Подключи Ollama и выбери установленную модель.<br>Пока ИИ не ответит, заявка не будет создана.</div>
 <div id="results" hidden>
 <div class="metrics"><div class="metric"><span>Сумма закупки</span><strong id="cost">—</strong></div><div class="metric"><span>Остаток бюджета</span><strong id="remaining">—</strong></div><div class="metric"><span>Раундов</span><strong id="rounds">—</strong></div></div>
 <div class="section">Заказать</div><div id="orders" class="orders"></div><div id="issues" class="callout" hidden></div>
@@ -53,7 +53,7 @@ details{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}summar
 <details><summary>Показать обмен сообщениями агентов</summary><div id="messages" class="log"></div></details>
 <div class="bottom"><span class="muted" style="font-size:10px">Оцени результат — это сохранится как опыт.</span><div><button id="good" class="secondary">Верно</button> <button id="bad" class="secondary">Ошибка</button></div></div>
 </div>
-<div class="foot">Режим демонстрации: подтверждение не отправляет реальный заказ поставщику.</div>
+<div class="foot">Учебная симуляция на явно обозначенных демонстрационных данных. Реальные закупки не выполняются.</div>
 </section>
 </div></main><div id="toast" class="toast"></div>
 <script>
@@ -68,7 +68,7 @@ function renderStocks(items){$("stocks").innerHTML=items.map(x=>'<div class="sto
 document.addEventListener("click",e=>{const b=e.target.closest("[data-step]");if(b){const k=b.dataset.step;values[k]=Math.max(k==="daily"?10:0,Math.min(k==="daily"?100000:k==="delay"?365:1000000000,values[k]+Number(b.dataset.delta)));showValues()}const st=e.target.closest("[data-stock]");if(st){const sku=st.dataset.stock;values.stocks[sku]=Math.max(0,Math.min(1e9,values.stocks[sku]+Number(st.dataset.delta)));const row=st.parentElement;row.querySelector("output").textContent=fmt(values.stocks[sku])}});
 function selectModel(name){model=name;$("modelLabel").textContent=name||"Автовыбор модели";$("modelMenu").classList.remove("open")}
 $("modelButton").onclick=()=>$("modelMenu").classList.toggle("open");
-async function loadModels(){try{const d=await api("/api/models");modelList=d.models||[];$("connection").textContent=d.available&&modelList.length?"Ollama · "+modelList.length+" моделей":"Ollama не подключена";$("connection").classList.toggle("online",!!(d.available&&modelList.length));$("modelMenu").innerHTML='<button class="modeloption" data-model="">Автовыбор модели</button>'+modelList.map(x=>'<button class="modeloption" data-model="'+safe(x)+'">'+safe(x)+'</button>').join("");$("modelMenu").querySelectorAll("[data-model]").forEach(b=>b.onclick=()=>selectModel(b.dataset.model));if(!modelList.length)$("modelMenu").innerHTML='<div class="modeloption">Модели не найдены</div>'}catch(e){$("connection").textContent="Ollama недоступна"}}
+async function loadModels(){try{const d=await api("/api/models");modelList=d.models||[];const ok=!!(d.available&&modelList.length);$("connection").textContent=ok?"Ollama подключена · "+modelList.length:"Ollama не подключена";$("connection").classList.toggle("online",ok);$("run").disabled=!ok;$("run").textContent=ok?"Сформировать план закупки →":"Ожидание подключения Ollama";$("modelMenu").innerHTML=modelList.map(x=>'<button class="modeloption" data-model="'+safe(x)+'">'+safe(x)+'</button>').join("")||'<div class="modeloption">Модели не найдены</div>';if(!model&&modelList.length)selectModel(modelList[0]);$("modelMenu").querySelectorAll("[data-model]").forEach(b=>b.onclick=()=>selectModel(b.dataset.model));if(!ok)$("empty").textContent=d.error||"Ollama не подключена. Запуск агентов заблокирован."}catch(e){$("connection").textContent="Ollama недоступна";$("run").disabled=true;$("empty").textContent="Нет соединения с Ollama. Результаты не будут подменяться расчётами без ИИ."}}
 async function load(){state=await api("/api/state");values.daily=state.production.daily_units;values.budget=state.production.budget;values.delay=state.production.extra_delay_days;state.materials.forEach(x=>values.stocks[x.sku]=x.stock);showValues();renderStocks(state.materials);await loadModels()}
 const agentTitle={analyst:"Аналитик",supplier:"Снабженец",coordinator:"Координатор"};
 function render(r){latestRun=r;$("empty").hidden=true;$("results").hidden=false;const c=r.coordination;$("status").textContent=c.status==="READY_FOR_APPROVAL"?"Готово к подтверждению":c.status==="NO_PURCHASE_NEEDED"?"Закупка не нужна":"Нужна проверка";$("status").className="status "+(c.can_approve?"ready":c.status==="NEEDS_REVIEW"?"bad":"");$("cost").textContent=fmt(r.proposal.total_cost)+" ₽";$("remaining").textContent=fmt(r.proposal.budget_remaining)+" ₽";$("rounds").textContent=r.rounds;
@@ -78,7 +78,7 @@ $("agents").innerHTML=Object.entries(r.agents).map(([k,a])=>{const actual=a.mode
 $("messages").innerHTML=r.messages.map(m=>'<div class="logrow"><b>'+safe(m.sender)+' → '+safe(m.recipient)+'</b> · '+safe(m.subject)+'<div class="muted" style="margin-top:4px">'+safe(m.payload.summary||m.payload.instruction||m.payload.headline||m.message_type)+'</div></div>').join("");
 $("approve").disabled=!c.can_approve||!!r.approval;$("approval").hidden=!r.approval;if(r.approval)$("approval").textContent="Заявка подтверждена в симуляторе."}
 function inputs(){return {daily_units:values.daily,budget:values.budget,extra_delay_days:values.delay,stocks:values.stocks}}
-async function run(){const b=$("run");b.disabled=true;b.textContent="Агенты работают…";$("status").textContent="Анализ и согласование";try{const r=await api("/api/run",{inputs:inputs(),model});render(r);toast("План закупки готов")}catch(e){toast(e.message);$("status").textContent="Ошибка"}finally{b.disabled=false;b.textContent="Сформировать план закупки →"}}
+async function run(){if(!model||!modelList.includes(model)){toast("Сначала подключи Ollama и выбери модель");return}const b=$("run");b.disabled=true;b.textContent="Три агента анализируют…";$("status").textContent="Ожидание ответов Ollama";try{const r=await api("/api/run",{inputs:inputs(),model});render(r);toast("Все агенты получили ответы от Ollama")}catch(e){$("status").textContent="Нет результата";$("status").className="status bad";$("empty").hidden=false;$("results").hidden=true;$("empty").textContent=e.message;toast(e.message)}finally{b.disabled=!modelList.length;b.textContent=b.disabled?"Ожидание подключения Ollama":"Сформировать план закупки →"}}
 $("run").onclick=run;$("again").onclick=run;
 document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const p={normal:{daily:120,budget:60000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},surge:{daily:230,budget:90000,delay:0,stocks:{steel:420,polymer:180,packaging:500}},delay:{daily:120,budget:60000,delay:3,stocks:{steel:420,polymer:180,packaging:500}},shortage:{daily:120,budget:60000,delay:0,stocks:{steel:80,polymer:180,packaging:500}},budget:{daily:120,budget:15000,delay:0,stocks:{steel:420,polymer:180,packaging:500}}}[b.dataset.preset];values.daily=p.daily;values.budget=p.budget;values.delay=p.delay;values.stocks={...p.stocks};showValues();renderStocks(state.materials.map(x=>({...x,stock:values.stocks[x.sku]})));document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("active",x===b))});
 $("approve").onclick=async()=>{if(!latestRun)return;try{const d=await api("/api/approve",{run_id:latestRun.run_id});render(d.run);toast("Подтверждено в симуляторе")}catch(e){toast(e.message)}};
