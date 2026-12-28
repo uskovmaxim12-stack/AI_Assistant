@@ -124,12 +124,14 @@ class ProductionEngine:
             except OllamaError as exc:
                 warnings.append(str(exc))
 
-            selected_model = model or (available_models[0] if available_models else None)
-            if selected_model and available_models and selected_model not in available_models:
-                raise ValueError("Выбранной модели нет в списке локальной Ollama.")
-            if selected_model and not available_models:
-                selected_model = None
-                warnings.append("Ollama не обнаружила установленных моделей. Используются правила.")
+            if not available_models:
+                raise OllamaError(
+                    "Ollama не подключена или в ней нет моделей. "
+                    "Расчёт остановлен: результаты без вызова ИИ не формируются."
+                )
+            selected_model = model or available_models[0]
+            if selected_model not in available_models:
+                raise OllamaError("Выбранной модели нет в списке локальной Ollama.")
 
             scenario = apply_inputs(self.base_scenario, inputs)
             analysis = analyse_inventory(scenario)
@@ -174,6 +176,7 @@ class ProductionEngine:
             analyst_result = analyst.analyse(
                 analysis, bus.history(), examples, selected_model, bus, 1
             )
+            self._require_llm("Аналитик", analyst_result)
             supplier_result: dict[str, Any] = {"mode": "rules", "note": {}}
             coordinator_result: dict[str, Any] = {"mode": "rules", "note": {}}
             proposal: dict[str, Any] = {}
@@ -194,10 +197,12 @@ class ProductionEngine:
                         bus,
                         round_number,
                     )
+                    self._require_llm("Аналитик", analyst_result)
 
                 proposal, supplier_result = supplier.prepare(
                     analysis, bus, selected_model, round_number, examples
                 )
+                self._require_llm("Снабженец", supplier_result)
                 review = validate_purchase_plan(analysis, proposal)
                 coordinator_result = coordinator.review(
                     analysis,
@@ -209,6 +214,7 @@ class ProductionEngine:
                     examples,
                     can_request_revision=round_number < self.max_rounds,
                 )
+                self._require_llm("Координатор", coordinator_result)
                 if review["status"] in {"READY_FOR_APPROVAL", "NO_PURCHASE_NEEDED"}:
                     break
                 if round_number == self.max_rounds:
@@ -233,6 +239,12 @@ class ProductionEngine:
             run["messages"] = bus.history()
             self.latest_run = run
             return run
+
+    @staticmethod
+    def _require_llm(agent_name: str, result: dict[str, Any]) -> None:
+        if result.get("mode") != "ollama" or result.get("llm_error"):
+            detail = result.get("llm_error") or "модель не подтвердила успешный ответ"
+            raise OllamaError(f"{agent_name}: {detail}")
 
     def approve(self, run_id: str) -> dict[str, Any]:
         with self._lock:
