@@ -56,7 +56,12 @@ class RequestHandler(BaseHTTPRequestHandler):
         if path == "/api/models":
             try:
                 models = ENGINE.ollama.list_models()
-                self._json(200, {"available": True, "models": models, "error": None})
+                available = bool(models)
+                self._json(200, {
+                    "available": available,
+                    "models": models,
+                    "error": None if available else "Ollama подключена, но установленных моделей не найдено.",
+                })
             except OllamaError as exc:
                 self._json(200, {"available": False, "models": [], "error": str(exc)})
             return
