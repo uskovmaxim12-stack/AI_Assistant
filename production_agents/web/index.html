@@ -297,7 +297,7 @@ const csvHeaders={
  production_orders:"product_sku,quantity,planned_date,status,reference",
  movements:"material_sku,date,type,quantity,note"
 };
-function downloadTemplate(){const entity=$("csvEntity").value;const blob=new Blob([csvHeaders[entity]+"\\n"],{type:"text/csv;charset=utf-8"});downloadBlob(blob,entity+"-template.csv")}
+function downloadTemplate(){const entity=$("csvEntity").value;const blob=new Blob([csvHeaders[entity]+"\n"],{type:"text/csv;charset=utf-8"});downloadBlob(blob,entity+"-template.csv")}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
 async function importCSV(){
  const file=$("csvFile").files[0];if(!file){showToast("Выбери CSV-файл");return}
