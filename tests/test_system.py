@@ -27,6 +27,15 @@ SCENARIO = json.loads(
 )
 
 
+def explicit_test_choices(analysis):
+    # Explicit fixture choice; production code must receive this from the LLM agent.
+    return {
+        item["sku"]: item["eligible_options"][0]["supplier"]
+        for item in analysis["materials"]
+        if item["eligible_options"]
+    }
+
+
 class UnavailableOllama:
     def list_models(self):
         raise OllamaError("Ollama is offline in this test.")
@@ -115,7 +124,7 @@ class DomainTests(unittest.TestCase):
     def test_baseline_generates_three_safe_orders(self):
         scenario = apply_inputs(SCENARIO, {})
         analysis = analyse_inventory(scenario)
-        plan = build_purchase_plan(analysis)
+        plan = build_purchase_plan(analysis, explicit_test_choices(analysis))
         result = validate_purchase_plan(analysis, plan)
 
         self.assertEqual(len(plan["orders"]), 3)
@@ -126,7 +135,7 @@ class DomainTests(unittest.TestCase):
     def test_low_budget_blocks_approval(self):
         scenario = apply_inputs(SCENARIO, {"budget": 1000})
         analysis = analyse_inventory(scenario)
-        plan = build_purchase_plan(analysis)
+        plan = build_purchase_plan(analysis, explicit_test_choices(analysis))
         result = validate_purchase_plan(analysis, plan)
 
         self.assertFalse(result["can_approve"])
@@ -139,7 +148,7 @@ class DomainTests(unittest.TestCase):
             {"extra_delay_days": 4, "stocks": {"steel": 10}},
         )
         analysis = analyse_inventory(scenario)
-        plan = build_purchase_plan(analysis)
+        plan = build_purchase_plan(analysis, explicit_test_choices(analysis))
         result = validate_purchase_plan(analysis, plan)
 
         steel = next(item for item in analysis["materials"] if item["sku"] == "steel")
@@ -147,6 +156,11 @@ class DomainTests(unittest.TestCase):
         self.assertFalse(steel["eligible_options"])
         self.assertFalse(result["can_approve"])
         self.assertTrue(plan["unfulfilled"])
+
+    def test_purchase_plan_rejects_missing_agent_choices(self):
+        analysis = analyse_inventory(apply_inputs(SCENARIO, {}))
+        with self.assertRaises(ValueError):
+            build_purchase_plan(analysis)
 
     def test_inputs_are_validated(self):
         with self.assertRaises(ValueError):
