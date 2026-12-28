@@ -1,124 +1,178 @@
-"""Deterministic production, inventory, supplier and budget calculations."""
+"""Company-neutral inventory forecasting and procurement constraints."""
 from __future__ import annotations
 
-import copy
 import math
+from datetime import date, timedelta
 from typing import Any
 
 
-def apply_inputs(base: dict[str, Any], inputs: dict[str, Any] | None = None) -> dict[str, Any]:
-    scenario = copy.deepcopy(base)
-    values = inputs or {}
-    production = scenario["production"]
-
-    limits = {
-        "daily_units": (1, 100_000),
-        "budget": (0, 1_000_000_000),
-        "extra_delay_days": (0, 365),
-    }
-    for key, (minimum, maximum) in limits.items():
-        if key not in values:
-            continue
-        value = values[key]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"Поле {key} должно быть числом.")
-        if not minimum <= value <= maximum:
-            raise ValueError(f"Поле {key}: допустимый диапазон {minimum}–{maximum}.")
-        production[key] = value
-
-    stock_overrides = values.get("stocks", {})
-    if not isinstance(stock_overrides, dict):
-        raise ValueError("Поле stocks должно быть объектом.")
-    known = {item["sku"] for item in scenario["materials"]}
-    for sku, value in stock_overrides.items():
-        if sku not in known:
-            raise ValueError(f"Неизвестный материал: {sku}.")
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1_000_000_000:
-            raise ValueError(f"Некорректный остаток для {sku}.")
-        next(item for item in scenario["materials"] if item["sku"] == sku)["stock"] = value
-
-    return scenario
+ACTIVE_ORDER_STATES = {"planned", "in_progress"}
 
 
-def round_up_to_pack(quantity: float, pack_size: float) -> int:
+def _ceil_pack(quantity: float, pack_size: float) -> float:
     if quantity <= 0:
-        return 0
-    return int(math.ceil(quantity / pack_size) * pack_size)
+        return 0.0
+    return round(math.ceil((quantity - 1e-10) / pack_size) * pack_size, 6)
 
 
-def analyse_inventory(scenario: dict[str, Any]) -> dict[str, Any]:
-    production = scenario["production"]
-    daily_units = production["daily_units"]
-    delay = production["extra_delay_days"]
-    result: list[dict[str, Any]] = []
+def _current_stock(material: dict[str, Any], movements: list[dict[str, Any]]) -> float:
+    balance = float(material["opening_stock"])
+    for movement in movements:
+        if movement["material_id"] != material["id"]:
+            continue
+        if movement["type"] == "receipt":
+            balance += movement["quantity"]
+        elif movement["type"] == "consumption":
+            balance -= movement["quantity"]
+        else:
+            balance += movement["quantity"]
+    return round(balance, 6)
 
-    for material in scenario["materials"]:
-        daily_need = daily_units * material["per_unit"]
-        stock = material["stock"]
-        days_until_empty = stock / daily_need if daily_need else math.inf
-        suppliers = [item for item in scenario["suppliers"] if item["sku"] == material["sku"]]
-        effective_leads = [
-            item["lead_time_days"] + delay
-            for item in suppliers
-        ]
-        fastest_lead = min(effective_leads) if effective_leads else production["max_delivery_days"] + 1
-        reorder_point = daily_need * (fastest_lead + production["safety_days"])
-        needs_order = stock <= reorder_point
+
+def analyse_inventory(workspace: dict[str, Any], as_of: date | None = None) -> dict[str, Any]:
+    """Forecast each material from the actual workspace's BOM, orders and movements."""
+    today = as_of or date.today()
+    settings = workspace["settings"]
+    horizon = int(settings["planning_horizon_days"])
+    horizon_end = today + timedelta(days=horizon)
+    materials = workspace["materials"]
+    products = {item["id"]: item for item in workspace["products"]}
+    supplier_by_id = {item["id"]: item for item in workspace["suppliers"]}
+    movements = workspace["movements"]
+
+    bom_by_product: dict[str, list[dict[str, Any]]] = {}
+    for row in workspace["bom"]:
+        bom_by_product.setdefault(row["product_id"], []).append(row)
+
+    active_orders = []
+    for order in workspace["production_orders"]:
+        if order["status"] not in ACTIVE_ORDER_STATES:
+            continue
+        planned_date = date.fromisoformat(order["planned_date"])
+        if today <= planned_date <= horizon_end:
+            active_orders.append({**order, "_planned_date": planned_date})
+
+    material_results: list[dict[str, Any]] = []
+    for material in materials:
+        stock = _current_stock(material, movements)
+        planned_demand = 0.0
+        demand_by_date: dict[date, float] = {}
+        linked_products: set[str] = set()
+
+        for order in active_orders:
+            for bom_row in bom_by_product.get(order["product_id"], []):
+                if bom_row["material_id"] != material["id"]:
+                    continue
+                required = float(order["quantity"]) * float(bom_row["quantity_per_unit"])
+                planned_demand += required
+                demand_by_date[order["_planned_date"]] = (
+                    demand_by_date.get(order["_planned_date"], 0.0) + required
+                )
+                linked_products.add(products[order["product_id"]]["name"])
+
+        recent_consumption = sum(
+            movement["quantity"]
+            for movement in movements
+            if movement["material_id"] == material["id"]
+            and movement["type"] == "consumption"
+            and today - timedelta(days=30) < date.fromisoformat(movement["date"]) <= today
+        )
+        historical_daily = recent_consumption / 30.0
+        planned_daily = planned_demand / max(horizon, 1)
+        daily_demand = max(historical_daily, planned_daily)
+        safety_buffer = max(
+            float(material["safety_stock"]),
+            daily_demand * float(settings["safety_days"]),
+        )
+        target_stock = planned_demand + max(float(material["minimum_stock"]), safety_buffer)
+        required_quantity = max(0.0, target_stock - stock)
+        days_cover = stock / daily_demand if daily_demand > 0 else None
+        first_need_date = min(demand_by_date) if demand_by_date else None
+        days_until_first_need = (
+            max(0, (first_need_date - today).days) if first_need_date else None
+        )
+
         options: list[dict[str, Any]] = []
-
-        for supplier in suppliers:
-            lead = supplier["lead_time_days"] + delay
-            target_stock = daily_need * (lead + production["target_cover_days"])
-            quantity = round_up_to_pack(
-                max(0, target_stock - stock),
-                material["pack_size"],
+        for offer in workspace["offers"]:
+            if offer["material_id"] != material["id"]:
+                continue
+            supplier = supplier_by_id[offer["supplier_id"]]
+            quantity = _ceil_pack(
+                max(required_quantity, float(offer["min_order_qty"])),
+                float(offer["pack_size"]),
             )
-            arrives_before_stockout = lead < days_until_empty
-            within_delivery_limit = lead <= production["max_delivery_days"]
-            capacity_ok = quantity <= supplier["capacity"]
-            eligible = needs_order and arrives_before_stockout and within_delivery_limit and capacity_ok
-
+            stock_at_arrival = stock - daily_demand * offer["lead_time_days"]
+            capacity_ok = quantity <= float(offer["max_quantity"])
+            arrives_before_stockout = stock_at_arrival > 0 or daily_demand == 0
+            currency_ok = offer["currency"] == workspace["company"]["currency"]
             options.append({
+                "offer_id": offer["id"],
+                "supplier_id": supplier["id"],
                 "supplier": supplier["name"],
-                "lead_time_days": lead,
-                "unit_price": supplier["unit_price"],
-                "capacity": supplier["capacity"],
-                "reliability": supplier["reliability"],
+                "lead_time_days": offer["lead_time_days"],
+                "unit_price": offer["unit_price"],
+                "currency": offer["currency"],
                 "quantity": quantity,
-                "total_cost": round(quantity * supplier["unit_price"], 2),
-                "stock_at_arrival": round(stock - daily_need * lead, 3),
-                "arrives_before_stockout": arrives_before_stockout,
-                "within_delivery_limit": within_delivery_limit,
+                "min_order_qty": offer["min_order_qty"],
+                "pack_size": offer["pack_size"],
+                "max_quantity": offer["max_quantity"],
+                "total_cost": round(quantity * offer["unit_price"], 2),
+                "reliability": offer["reliability"],
+                "stock_at_arrival": round(stock_at_arrival, 3),
                 "capacity_ok": capacity_ok,
-                "eligible": eligible,
+                "arrives_before_stockout": arrives_before_stockout,
+                "currency_ok": currency_ok,
+                "eligible": (
+                    required_quantity > 0
+                    and capacity_ok
+                    and arrives_before_stockout
+                    and currency_ok
+                ),
             })
 
         eligible_options = [option for option in options if option["eligible"]]
-        eligible_options.sort(
-            key=lambda item: (
-                item["total_cost"],
-                item["lead_time_days"],
-                -item["reliability"],
-            )
-        )
-        result.append({
+        eligible_options.sort(key=lambda option: (
+            option["total_cost"],
+            option["lead_time_days"],
+            -option["reliability"],
+        ))
+        material_results.append({
+            "material_id": material["id"],
             "sku": material["sku"],
             "name": material["name"],
             "unit": material["unit"],
             "stock": stock,
-            "daily_need": round(daily_need, 3),
-            "days_until_empty": round(days_until_empty, 2) if math.isfinite(days_until_empty) else None,
-            "reorder_point": round(reorder_point, 2),
-            "needs_order": needs_order,
-            "eligible_options": eligible_options,
+            "opening_stock": material["opening_stock"],
+            "minimum_stock": material["minimum_stock"],
+            "safety_buffer": round(safety_buffer, 3),
+            "planned_demand": round(planned_demand, 3),
+            "recent_consumption_30d": round(recent_consumption, 3),
+            "daily_demand": round(daily_demand, 4),
+            "days_until_empty": round(days_cover, 2) if days_cover is not None else None,
+            "days_until_first_need": days_until_first_need,
+            "first_need_date": first_need_date.isoformat() if first_need_date else None,
+            "linked_products": sorted(linked_products),
+            "target_stock": round(target_stock, 3),
+            "required_quantity": round(required_quantity, 3),
+            "needs_order": required_quantity > 0,
             "supplier_options": options,
+            "eligible_options": eligible_options,
+            "no_offer_reason": (
+                "Нет подходящего предложения в валюте предприятия."
+                if required_quantity > 0 and not eligible_options
+                else None
+            ),
         })
 
     return {
-        "daily_units": daily_units,
-        "max_delivery_days": production["max_delivery_days"],
-        "budget": production["budget"],
-        "materials": result,
+        "as_of": today.isoformat(),
+        "horizon_days": horizon,
+        "horizon_end": horizon_end.isoformat(),
+        "budget": float(settings["budget"]),
+        "currency": workspace["company"]["currency"],
+        "company": workspace["company"]["name"],
+        "active_production_orders": len(active_orders),
+        "materials": material_results,
     }
 
 
@@ -126,59 +180,67 @@ def build_purchase_plan(
     analysis: dict[str, Any],
     choices: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    """Build orders only from explicit supplier-agent offer IDs."""
     choices = choices or {}
-    eligible_skus = {
-        item["sku"] for item in analysis["materials"] if item["eligible_options"]
+    eligible_ids = {
+        item["material_id"]
+        for item in analysis["materials"]
+        if item["eligible_options"]
     }
-    unknown_choices = set(choices) - eligible_skus
-    missing_choices = eligible_skus - set(choices)
+    unknown_choices = set(choices) - eligible_ids
+    missing_choices = eligible_ids - set(choices)
     if unknown_choices:
-        raise ValueError("Выбран неизвестный или недоступный материал: " + ", ".join(sorted(unknown_choices)))
+        raise ValueError("Выбран неизвестный или недопустимый материал.")
     if missing_choices:
-        raise ValueError("Агент-снабженец не выбрал поставщика для: " + ", ".join(sorted(missing_choices)))
+        raise ValueError(
+            "Агент-снабженец не выбрал предложение для материалов: "
+            + ", ".join(sorted(missing_choices))
+        )
 
     orders: list[dict[str, Any]] = []
     no_order: list[dict[str, Any]] = []
     unfulfilled: list[dict[str, Any]] = []
-
     for item in analysis["materials"]:
         if not item["needs_order"]:
             no_order.append({
-                "sku": item["sku"],
+                "material_id": item["material_id"],
                 "material": item["name"],
-                "reason": "Текущий запас покрывает расход до безопасной точки повторного заказа.",
+                "reason": "Прогнозный остаток покрывает план и страховой запас.",
             })
             continue
-
-        options = item["eligible_options"]
-        if not options:
+        if not item["eligible_options"]:
             unfulfilled.append({
+                "material_id": item["material_id"],
                 "sku": item["sku"],
                 "material": item["name"],
-                "reason": "Нет поставщика, который успевает до исчерпания запаса и может поставить нужный объём.",
+                "required_quantity": item["required_quantity"],
+                "reason": item["no_offer_reason"] or "Нет безопасного предложения поставщика.",
             })
             continue
 
+        offer_id = choices[item["material_id"]]
         selected = next(
-            (option for option in options if option["supplier"] == choices[item["sku"]]),
+            (option for option in item["eligible_options"] if option["offer_id"] == offer_id),
             None,
         )
         if selected is None:
-            raise ValueError(
-                f"Недопустимый поставщик для материала {item['sku']}."
-            )
+            raise ValueError(f"Снабженец выбрал недопустимое предложение для {item['name']}.")
         orders.append({
+            "material_id": item["material_id"],
             "sku": item["sku"],
             "material": item["name"],
             "quantity": selected["quantity"],
             "unit": item["unit"],
+            "supplier_id": selected["supplier_id"],
             "supplier": selected["supplier"],
+            "offer_id": selected["offer_id"],
             "lead_time_days": selected["lead_time_days"],
             "unit_price": selected["unit_price"],
+            "currency": selected["currency"],
             "total_cost": selected["total_cost"],
             "stock_at_arrival": selected["stock_at_arrival"],
             "reliability": selected["reliability"],
-            "capacity": selected["capacity"],
+            "max_quantity": selected["max_quantity"],
         })
 
     total_cost = round(sum(order["total_cost"] for order in orders), 2)
@@ -188,6 +250,7 @@ def build_purchase_plan(
         "unfulfilled": unfulfilled,
         "total_cost": total_cost,
         "budget": analysis["budget"],
+        "currency": analysis["currency"],
         "budget_remaining": round(analysis["budget"] - total_cost, 2),
     }
 
@@ -197,37 +260,38 @@ def validate_purchase_plan(
     proposal: dict[str, Any],
 ) -> dict[str, Any]:
     issues: list[str] = []
+    warnings: list[str] = []
     for item in proposal["unfulfilled"]:
         issues.append(f"{item['material']}: {item['reason']}")
-
     for order in proposal["orders"]:
         if order["stock_at_arrival"] <= 0:
-            issues.append(f"{order['material']}: запас закончится до поставки.")
-        if order["quantity"] > order["capacity"]:
-            issues.append(f"{order['material']}: объём превышает мощность поставщика.")
-
-    verified_total = round(
-        sum(order["quantity"] * order["unit_price"] for order in proposal["orders"]),
-        2,
-    )
-    if verified_total != proposal["total_cost"]:
-        issues.append("Контрольная сумма заявки не совпадает с пересчётом координатора.")
+            issues.append(f"{order['material']}: запас может закончиться до поставки.")
+        if order["quantity"] > order["max_quantity"]:
+            issues.append(f"{order['material']}: объём превышает лимит поставщика.")
+    verified_total = round(sum(
+        order["quantity"] * order["unit_price"] for order in proposal["orders"]
+    ), 2)
+    if abs(verified_total - proposal["total_cost"]) > 0.01:
+        issues.append("Контрольная сумма заявки не совпадает с пересчётом.")
     if verified_total > proposal["budget"]:
         issues.append(
             f"Бюджет превышен на {verified_total - proposal['budget']:.2f}."
         )
-
     if not proposal["orders"] and not proposal["unfulfilled"]:
         status = "NO_PURCHASE_NEEDED"
     elif issues:
         status = "NEEDS_REVIEW"
     else:
         status = "READY_FOR_APPROVAL"
-
+    if proposal["budget"] and verified_total > 0:
+        share = verified_total / proposal["budget"] * 100
+        if share > 90 and share <= 100:
+            warnings.append("Заявка использует более 90% доступного бюджета.")
     return {
         "status": status,
         "can_approve": status == "READY_FOR_APPROVAL",
         "issues": issues,
+        "warnings": warnings,
         "verified_total": verified_total,
         "budget": proposal["budget"],
         "budget_remaining": round(proposal["budget"] - verified_total, 2),
