@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .engine import ProductionEngine
-from .ollama import OllamaError
+from .ollama import AgentResponseError, OllamaError
 
 
 ENGINE = ProductionEngine()
@@ -94,6 +94,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._json(200, {"saved": True, "created_at": result["created_at"]})
                 return
             self._json(404, {"error": "Маршрут не найден."})
+        except AgentResponseError as exc:
+            self._json(502, {"error": str(exc), "code": "AGENT_RESPONSE_INVALID"})
         except OllamaError as exc:
             self._json(503, {"error": str(exc), "code": "OLLAMA_REQUIRED"})
         except (ValueError, json.JSONDecodeError) as exc:
