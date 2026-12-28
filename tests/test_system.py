@@ -141,8 +141,13 @@ class EngineTests(unittest.TestCase):
 
             self.assertEqual(run["rounds"], 3)
             self.assertEqual(run["coordination"]["status"], "NEEDS_REVIEW")
+            self.assertEqual(
+                sum(item["message_type"] == "revision_request" for item in run["messages"]),
+                2,
+            )
             self.assertTrue(any(
-                item["message_type"] == "revision_request"
+                item["message_type"] == "final_review_blocked"
+                and item["recipient"] == "human"
                 for item in run["messages"]
             ))
             self.assertFalse(run["coordination"]["can_approve"])
