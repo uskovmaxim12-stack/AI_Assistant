@@ -279,7 +279,7 @@ def validate_purchase_plan(
     for item in proposal["unfulfilled"]:
         issues.append(f"{item['material']}: {item['reason']}")
     for order in proposal["orders"]:
-        if order["stock_at_arrival"] <= 0:
+        if order["stock_at_arrival"] < -1e-6:
             issues.append(f"{order['material']}: запас может закончиться до поставки.")
         if order["quantity"] > order["max_quantity"]:
             issues.append(f"{order['material']}: объём превышает лимит поставщика.")
