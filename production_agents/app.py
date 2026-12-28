@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +27,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+            "img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        )
         for key, value in (extra_headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -35,7 +44,25 @@ class RequestHandler(BaseHTTPRequestHandler):
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self._send(status, payload, "application/json; charset=utf-8")
 
+    def _check_local_mutation(self) -> None:
+        """Reject cross-origin and non-loopback mutations to the localhost service."""
+        port = self.server.server_address[1]
+        host = (self.headers.get("Host") or "").lower()
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if host not in allowed_hosts:
+            raise PermissionError("Запрос отклонён: сервер принимает изменения только с localhost.")
+        origin = self.headers.get("Origin")
+        if origin:
+            parsed = urlparse(origin)
+            if parsed.scheme != "http" or parsed.netloc.lower() != host:
+                raise PermissionError("Запрос отклонён: недопустимый источник.")
+        if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+            raise PermissionError("Запрос отклонён: межсайтовые изменения запрещены.")
+
     def _read_json(self) -> dict:
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise ValueError("Ожидается Content-Type: application/json.")
         length = int(self.headers.get("Content-Length", "0"))
         if length < 1 or length > 2_000_000:
             raise ValueError("Размер запроса должен быть от 1 байта до 2 МБ.")
@@ -90,6 +117,7 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:
         try:
+            self._check_local_mutation()
             path = urlparse(self.path).path
             if path != "/api/workspace":
                 self._json(404, {"error": "Маршрут не найден."})
@@ -97,12 +125,15 @@ class RequestHandler(BaseHTTPRequestHandler):
             workspace = ENGINE.save_workspace(self._read_json())
             self._json(200, {"saved": True, "workspace": workspace})
         except (ValueError, json.JSONDecodeError) as exc:
-            self._json(400, {"error": str(exc)})
+            self._json(400, {"error": str(exc), "code": "INVALID_INPUT"})
+        except PermissionError as exc:
+            self._json(403, {"error": str(exc), "code": "REQUEST_FORBIDDEN"})
         except Exception as exc:
             self._json(500, {"error": f"Не удалось сохранить данные: {exc}"})
 
     def do_POST(self) -> None:
         try:
+            self._check_local_mutation()
             payload = self._read_json()
             path = urlparse(self.path).path
             if path == "/api/run":
@@ -142,6 +173,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(503, {"error": str(exc), "code": "OLLAMA_REQUIRED"})
         except (ValueError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc), "code": "INVALID_INPUT"})
+        except PermissionError as exc:
+            self._json(403, {"error": str(exc), "code": "REQUEST_FORBIDDEN"})
         except Exception as exc:
             self._json(500, {"error": f"Внутренняя ошибка: {exc}"})
 
@@ -150,8 +183,12 @@ class RequestHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    host = "127.0.0.1"
-    port = 8765
+    host = os.environ.get("PRODUCTION_AGENTS_HOST", "127.0.0.1")
+    if host not in {"127.0.0.1", "localhost"}:
+        raise ValueError("Production Agents разрешено запускать только на loopback-интерфейсе.")
+    port = int(os.environ.get("PRODUCTION_AGENTS_PORT", "8765"))
+    if not 1 <= port <= 65535:
+        raise ValueError("Порт должен быть в диапазоне 1–65535.")
     server = ThreadingHTTPServer((host, port), RequestHandler)
     server.daemon_threads = True
     print("Production Agents запущен.")
@@ -159,7 +196,8 @@ def main() -> None:
     print("Рабочие данные хранятся локально в профиле пользователя.")
     print("Сервер доступен только на этом компьютере. Для остановки нажмите Ctrl+C.")
     try:
-        webbrowser.open(f"http://{host}:{port}")
+        if os.environ.get("PRODUCTION_AGENTS_OPEN_BROWSER", "1") != "0":
+            webbrowser.open(f"http://{host}:{port}")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nЗавершение работы.")

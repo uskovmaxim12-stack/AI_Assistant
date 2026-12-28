@@ -63,12 +63,12 @@ const titles={
  data:["Данные и настройки","Профиль предприятия, параметры планирования, импорт и резервная копия данных."]
 };
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const money=(n,c=workspace?.company?.currency||"RUB")=>num(n)+" "+c;
+const money=(n,c=workspace?.company?.currency||"RUB")=>num(n)+" "+esc(c);
 const num=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:3}).format(Number(n)||0);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
 function showToast(message){$("toast").textContent=message;$("toast").style.display="block";clearTimeout(showToast.t);showToast.t=setTimeout(()=>$("toast").style.display="none",3200)}
 async function api(url,body,method){const response=await fetch(url,{method:method||(body?"POST":"GET"),headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok){const e=new Error(data.error||"Ошибка запроса");e.status=response.status;e.code=data.code;throw e}return data}
-function stockOf(material){let stock=Number(material.opening_stock)||0;workspace.movements.filter(m=>m.material_id===material.id).forEach(m=>{if(m.type==="receipt"||m.type==="adjustment")stock+=Number(m.quantity);else if(m.type==="consumption")stock-=Number(m.quantity)});return stock}
+function stockOf(material){let stock=Number(material.opening_stock)||0;const asOf=today();workspace.movements.filter(m=>m.material_id===material.id&&m.date<=asOf).forEach(m=>{if(m.type==="receipt")stock+=Number(m.quantity);else if(m.type==="consumption")stock-=Number(m.quantity);else if(m.type==="adjustment")stock+=Number(m.quantity)});return stock}
 function setPage(next){page=next;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));renderPage()}
 function pageHead(actions=""){const [title,subtitle]=titles[page];return '<div class="page-head"><div><h1>'+title+'</h1><p>'+subtitle+'</p></div><div class="actions">'+actions+'</div></div>'}
 function emptyBox(title,description,button){return '<div class="empty"><strong>'+title+'</strong>'+description+(button||"")+'</div>'}
@@ -80,11 +80,22 @@ function supplierName(id){return workspace.suppliers.find(x=>x.id===id)?.name||"
 function currentCoverage(){return workspace.materials.map(m=>({m,stock:stockOf(m)}))}
 function readiness(){
  const missing=[];
- if(!workspace.company.name.trim())missing.push("Укажите предприятие");
  if(!workspace.materials.length)missing.push("Добавьте материалы");
- if(!workspace.products.length)missing.push("Добавьте изделия");
- if(!workspace.bom.length)missing.push("Заполните состав изделий (нормы сырья)");
- if(!workspace.production_orders.length&&!workspace.movements.some(x=>x.type==="consumption"))missing.push("Добавьте план выпуска или историю расхода");
+ const todayDate=today(), horizonEnd=new Date(todayDate+"T00:00:00");
+ horizonEnd.setDate(horizonEnd.getDate()+Number(workspace.settings.planning_horizon_days||30));
+ const endDate=[horizonEnd.getFullYear(),String(horizonEnd.getMonth()+1).padStart(2,"0"),String(horizonEnd.getDate()).padStart(2,"0")].join("-");
+ const activeOrders=workspace.production_orders.filter(o=>["planned","in_progress"].includes(o.status)&&o.planned_date<=endDate);
+ const floor=new Date(todayDate+"T00:00:00");floor.setDate(floor.getDate()-30);
+ const floorDate=[floor.getFullYear(),String(floor.getMonth()+1).padStart(2,"0"),String(floor.getDate()).padStart(2,"0")].join("-");
+ const hasRecentHistory=workspace.movements.some(m=>m.type==="consumption"&&m.date>floorDate&&m.date<=todayDate);
+ if(activeOrders.length){
+  if(!workspace.products.length)missing.push("Добавьте готовые изделия для активного производственного плана");
+  const productIds=new Set(workspace.products.map(p=>p.id));
+  const hasMissingBom=activeOrders.some(o=>productIds.has(o.product_id)&&!workspace.bom.some(b=>b.product_id===o.product_id));
+  if(hasMissingBom||activeOrders.some(o=>!productIds.has(o.product_id)))missing.push("Заполните нормы расхода (BOM) для каждого изделия активного плана");
+ }else if(!hasRecentHistory){
+  missing.push("Добавьте активный план производства или фактический расход сырья за последние 30 дней");
+ }
  return missing;
 }
 async function loadModels(){
@@ -207,7 +218,7 @@ async function feedback(rating){if(!latestRun)return;try{await api("/api/feedbac
 const field=(name,label,type="text",opts={})=>({name,label,type,...opts});
 const definitions={
  material:{title:"Новый материал",section:"materials",fields:[field("sku","Артикул / код"),field("name","Название"),field("unit","Единица измерения","text",{placeholder:"кг, м, шт."}),field("opening_stock","Начальный остаток","number",{min:0,step:"any",value:0}),field("minimum_stock","Минимальный остаток","number",{min:0,step:"any",value:0}),field("safety_stock","Страховой остаток","number",{min:0,step:"any",value:0}),field("notes","Примечание","text",{full:true,optional:true})]},
- movement:{title:"Складское движение",section:"movements",fields:[field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("type","Операция","select",{options:()=>[["receipt","Поступление"],["consumption","Расход"],["adjustment","Корректировка (+)"]]}),field("date","Дата","date",{value:today()}),field("quantity","Количество","number",{min:0.000001,step:"any"}),field("note","Основание / комментарий","text",{full:true,optional:true})]},
+ movement:{title:"Складское движение",section:"movements",fields:[field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("type","Операция","select",{options:()=>[["receipt","Поступление"],["consumption","Расход"],["adjustment","Корректировка (+/−)"]]}),field("date","Дата","date",{value:today(),max:today()}),field("quantity","Количество","number",{min:0.000001,step:"any"}),field("note","Основание / комментарий","text",{full:true,optional:true})]},
  product:{title:"Новое изделие",section:"products",fields:[field("sku","Артикул / код"),field("name","Название изделия"),field("unit","Единица выпуска","text",{value:"шт."})]},
  bom:{title:"Норма расхода сырья",section:"bom",fields:[field("product_id","Готовое изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("material_id","Материал","select",{options:()=>workspace.materials.map(x=>[x.id,x.name+" · "+x.sku])}),field("quantity_per_unit","Количество сырья на одну единицу изделия","number",{min:0.000001,step:"any"})]},
  production_order:{title:"Задание производственного плана",section:"production_orders",fields:[field("product_id","Изделие","select",{options:()=>workspace.products.map(x=>[x.id,x.name])}),field("quantity","План выпуска","number",{min:0.000001,step:"any"}),field("planned_date","Дата выпуска","date",{value:today()}),field("status","Статус","select",{value:"planned",options:()=>[["planned","Запланировано"],["in_progress","В работе"],["completed","Выполнено"],["cancelled","Отменено"]]}),field("reference","Номер производственного задания","text",{full:true,optional:true})]},
@@ -226,6 +237,13 @@ function openForm(type,row=null){
  if(f.type==="select"){control='<select name="'+f.name+'" required>'+f.options().map(([v,t])=>'<option value="'+esc(v)+'" '+(String(v)===String(value)?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select>'}
  else control='<input name="'+f.name+'" type="'+f.type+'" '+(f.min!==undefined?'min="'+f.min+'"':"")+' '+(f.max!==undefined?'max="'+f.max+'"':"")+' '+(f.step?'step="'+f.step+'"':"")+' '+(value!==undefined?'value="'+esc(value)+'"':"")+' '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'"':"")+' '+(!f.optional?"required":"")+'>';
  return '<div class="field '+(f.full?"full":"")+'"><label>'+f.label+'</label>'+control+'</div>'}).join("");
+ if(currentForm==="movement"){
+  const operation=$("modalFields").querySelector('[name="type"]');
+  const quantity=$("modalFields").querySelector('[name="quantity"]');
+  const syncQuantityRule=()=>{if(operation.value==="adjustment")quantity.removeAttribute("min");else quantity.min="0.000001"};
+  operation.addEventListener("change",syncQuantityRule);
+  syncQuantityRule();
+ }
  $("modal").classList.add("open");
 }
 function closeModal(){$("modal").classList.remove("open");currentForm=null}
@@ -243,6 +261,7 @@ $("modalForm").onsubmit=async e=>{
 };
 async function removeRow(section,id){
  if(!confirm("Удалить запись? Связанные записи тоже могут быть удалены."))return;
+ const snapshot=JSON.parse(JSON.stringify(workspace));
  const idField={materials:["offers","movements","bom"],products:["bom","production_orders"],suppliers:["offers"]};
  workspace[section]=workspace[section].filter(x=>x.id!==id);
  if(section==="materials"||section==="products"||section==="suppliers"){
@@ -250,7 +269,8 @@ async function removeRow(section,id){
    workspace[dep]=workspace[dep].filter(x=>section==="materials"?x.material_id!==id:section==="products"?x.product_id!==id: x.supplier_id!==id);
   });
  }
- try{await saveWorkspace(true);renderPage();showToast("Запись удалена")}catch(e){showToast(e.message)}
+ try{await saveWorkspace(true);renderPage();showToast("Запись удалена")}
+ catch(e){workspace=snapshot;$("companyPill").textContent=workspace.company.name||"Предприятие не настроено";renderPage();showToast("Удаление отменено: "+e.message)}
 }
 function editRow(section,id){
  const type=Object.keys(definitions).find(key=>definitions[key].section===section);
@@ -283,12 +303,14 @@ function renderData(){
  '<section class="card"><div class="card-head"><h2>Локальная работа</h2></div><p class="subtle">Данные сохраняются на этом компьютере в профиле пользователя. Ollama используется только для анализа и выбора поставщиков. Расчёты и проверка ограничений выполняются локально.</p><button class="btn danger small" onclick="clearWorkspace()">Очистить рабочую область</button></section></div></div>';
 }
 async function saveSettings(){
+ const snapshot=JSON.parse(JSON.stringify(workspace));
  workspace.company.name=$("companyName").value.trim();
  workspace.company.currency=$("currency").value.trim().toUpperCase()||"RUB";
  workspace.settings.budget=Number($("budget").value);
  workspace.settings.planning_horizon_days=Number($("horizon").value);
  workspace.settings.safety_days=Number($("safetyDays").value);
- try{await saveWorkspace();renderData()}catch(e){showToast(e.message)}
+ try{await saveWorkspace();renderData()}
+ catch(e){workspace=snapshot;$("companyPill").textContent=workspace.company.name||"Предприятие не настроено";renderData();showToast("Изменения не сохранены: "+e.message)}
 }
 const csvHeaders={
  materials:"sku,name,unit,opening_stock,minimum_stock,safety_stock,notes",
@@ -300,7 +322,7 @@ const csvHeaders={
  movements:"material_sku,date,type,quantity,note"
 };
 function downloadTemplate(){const entity=$("csvEntity").value;const blob=new Blob([csvHeaders[entity]+"\n"],{type:"text/csv;charset=utf-8"});downloadBlob(blob,entity+"-template.csv")}
-function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1000)}
 async function importCSV(){
  const file=$("csvFile").files[0];if(!file){showToast("Выбери CSV-файл");return}
  try{const text=await file.text();const result=await api("/api/import/csv",{entity:$("csvEntity").value,text});workspace=result.workspace;latestRun=null;renderPage();showToast("Импортировано строк: "+result.imported)}catch(e){showToast(e.message)}

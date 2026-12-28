@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -125,24 +125,33 @@ class ProductionEngine:
             workspace = validate_workspace(self.workspace_store.load())
             if not workspace["materials"]:
                 raise ValueError("Сначала добавьте материалы на склад или импортируйте номенклатуру.")
-            if not workspace["products"] or not workspace["bom"]:
-                raise ValueError(
-                    "Для прогноза по производству добавьте изделия и состав изделий "
-                    "(нормы расхода сырья)."
-                )
-            if not workspace["production_orders"] and not any(
-                movement["type"] == "consumption" for movement in workspace["movements"]
-            ):
-                raise ValueError(
-                    "Нет данных для прогноза: добавьте план производства "
-                    "или импортируйте историю расхода сырья."
-                )
 
             analysis = analyse_inventory(workspace)
+            has_active_plan = analysis["active_production_orders"] > 0
+            as_of = date.fromisoformat(analysis["as_of"])
+            history_floor = as_of - timedelta(days=30)
+            has_recent_history = any(
+                movement["type"] == "consumption"
+                and history_floor < date.fromisoformat(movement["date"]) <= as_of
+                for movement in workspace["movements"]
+            )
+            if not has_active_plan and not has_recent_history:
+                raise ValueError(
+                    "Недостаточно исходных данных: добавьте активный план производства "
+                    "или историю фактического расхода сырья за последние 30 дней."
+                )
+            if has_active_plan and (not workspace["products"] or not workspace["bom"]):
+                raise ValueError(
+                    "Для активного плана производства заполните изделия и нормы расхода "
+                    "(BOM). Исторический расход сам по себе не заменяет спецификацию."
+                )
+
+            workspace_fingerprint = self._fingerprint(workspace)
             run: dict[str, Any] = {
                 "run_id": str(uuid4()),
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "company": workspace["company"],
+                "workspace_fingerprint": workspace_fingerprint,
                 "model": selected_model,
                 "analysis": analysis,
                 "proposal": {},
@@ -233,6 +242,14 @@ class ProductionEngine:
             return run
 
     @staticmethod
+    def _fingerprint(workspace: dict[str, Any]) -> str:
+        canonical = json.dumps(
+            workspace, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    @staticmethod
     def _require_llm(agent_name: str, result: dict[str, Any]) -> None:
         if result.get("mode") != "ollama" or result.get("llm_error"):
             detail = result.get("llm_error") or "фактический ответ модели не подтверждён"
@@ -247,6 +264,12 @@ class ProductionEngine:
                 raise ValueError("Расчёт устарел. Запустите агентов заново.")
             if not run["coordination"]["can_approve"]:
                 raise ValueError("Координатор не разрешил подтверждение этой заявки.")
+            current_workspace = validate_workspace(self.workspace_store.load())
+            if self._fingerprint(current_workspace) != run.get("workspace_fingerprint"):
+                self.latest_run = None
+                raise ValueError(
+                    "Рабочие данные изменились после расчёта. Повторно запустите агентов."
+                )
             if run.get("approval"):
                 return run["approval"]
             approval = {

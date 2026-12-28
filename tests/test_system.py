@@ -205,6 +205,59 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(imported["offers"][-1]["supplier_id"], "sup-b")
 
 
+
+    def test_workspace_rejects_non_finite_numbers(self):
+        workspace = make_workspace()
+        workspace["offers"][0]["unit_price"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "конечным числом"):
+            validate_workspace(workspace)
+
+    def test_integer_fields_reject_fractional_values_instead_of_truncating(self):
+        workspace = make_workspace()
+        workspace["settings"]["planning_horizon_days"] = 30.5
+        with self.assertRaisesRegex(ValueError, "целым числом"):
+            validate_workspace(workspace)
+        workspace = make_workspace()
+        workspace["offers"][0]["lead_time_days"] = 2.5
+        with self.assertRaisesRegex(ValueError, "целым числом"):
+            validate_workspace(workspace)
+
+    def test_adjustment_may_be_signed_but_not_zero(self):
+        workspace = make_workspace()
+        movement = {
+            "id": "adjust-negative", "material_id": "mat-steel",
+            "type": "adjustment", "quantity": -3.5,
+            "date": date.today().isoformat(), "note": "Инвентаризация",
+        }
+        workspace["movements"] = [movement]
+        validated = validate_workspace(workspace)
+        self.assertEqual(validated["movements"][0]["quantity"], -3.5)
+        workspace["movements"][0]["quantity"] = 0
+        with self.assertRaisesRegex(ValueError, "ненулевым числом"):
+            validate_workspace(workspace)
+
+    def test_future_stock_movements_are_rejected(self):
+        workspace = make_workspace()
+        workspace["movements"] = [{
+            "id": "future", "material_id": "mat-steel", "type": "receipt",
+            "quantity": 100, "date": (date.today() + timedelta(days=1)).isoformat(),
+            "note": "",
+        }]
+        with self.assertRaisesRegex(ValueError, "не может быть в будущем"):
+            validate_workspace(workspace)
+
+    def test_csv_import_rejects_ambiguous_supplier_names(self):
+        workspace = make_workspace()
+        workspace["suppliers"].append({
+            "id": "sup-c", "name": "Поставщик А", "contact": "", "notes": "",
+        })
+        csv_text = (
+            "supplier_name,material_sku,unit_price,lead_time_days,min_order_qty,pack_size,max_quantity,reliability,currency\n"
+            "Поставщик А,PACK-01,11,4,0,1,2000,94,RUB\n"
+        )
+        with self.assertRaisesRegex(ValueError, "несколько записей"):
+            import_csv(workspace, "offers", csv_text)
+
 class DomainTests(unittest.TestCase):
     def test_forecast_uses_bom_and_dated_production_plan(self):
         workspace = make_workspace()
@@ -247,6 +300,53 @@ class DomainTests(unittest.TestCase):
         self.assertFalse(result["can_approve"])
         self.assertTrue(any("Бюджет превышен" in issue for issue in result["issues"]))
 
+
+
+    def test_future_movements_do_not_affect_as_of_stock(self):
+        workspace = make_workspace()
+        workspace["movements"].append({
+            "id": "future", "material_id": "mat-steel", "type": "receipt",
+            "quantity": 999, "date": (date.today() + timedelta(days=5)).isoformat(),
+            "note": "",
+        })
+        analysis = analyse_inventory(workspace, as_of=date.today())
+        steel = next(x for x in analysis["materials"] if x["material_id"] == "mat-steel")
+        self.assertEqual(steel["stock"], 20)
+
+    def test_overdue_active_production_orders_remain_in_forecast(self):
+        workspace = make_workspace()
+        workspace["production_orders"][0]["planned_date"] = (
+            date.today() - timedelta(days=3)
+        ).isoformat()
+        analysis = analyse_inventory(workspace, as_of=date.today())
+        self.assertEqual(analysis["active_production_orders"], 1)
+        steel = next(x for x in analysis["materials"] if x["material_id"] == "mat-steel")
+        self.assertEqual(steel["planned_demand"], 40)
+
+    def test_unfulfilled_material_prevents_purchase_approval(self):
+        workspace = make_workspace()
+        workspace["offers"] = [
+            offer for offer in workspace["offers"]
+            if offer["material_id"] != "mat-pack"
+        ]
+        analysis = analyse_inventory(workspace)
+        plan = build_purchase_plan(analysis, {"mat-steel": "offer-steel-a"})
+        result = validate_purchase_plan(analysis, plan)
+        self.assertFalse(result["can_approve"])
+        self.assertTrue(any("не обеспечена" in issue for issue in result["issues"]))
+
+    def test_validator_rejects_tampered_order_and_non_finite_total(self):
+        analysis = analyse_inventory(make_workspace())
+        choices = {"mat-steel": "offer-steel-a", "mat-pack": "offer-pack-a"}
+        plan = build_purchase_plan(analysis, choices)
+        plan["orders"][0]["quantity"] += 1
+        self.assertFalse(validate_purchase_plan(analysis, plan)["can_approve"])
+        plan = build_purchase_plan(analysis, choices)
+        plan["orders"][0]["quantity"] += 0.005
+        self.assertFalse(validate_purchase_plan(analysis, plan)["can_approve"])
+        plan = build_purchase_plan(analysis, choices)
+        plan["total_cost"] = float("nan")
+        self.assertFalse(validate_purchase_plan(analysis, plan)["can_approve"])
 
 class MessagingTests(unittest.TestCase):
     def test_addressed_messages_are_delivered_to_each_agent(self):
@@ -375,6 +475,71 @@ class EngineTests(unittest.TestCase):
             self.assertTrue(memory.find_similar(["purchase_required"]))
 
 
+
+    def test_history_only_workspace_can_run_without_products_or_bom(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = make_workspace()
+            workspace["products"] = []
+            workspace["bom"] = []
+            workspace["production_orders"] = []
+            workspace["materials"][0]["opening_stock"] = 100
+            workspace["movements"] = [{
+                "id": "history", "material_id": "mat-steel", "type": "consumption",
+                "quantity": 90, "date": date.today().isoformat(), "note": "Фактический расход",
+            }]
+            model = FakeOllama()
+            engine = self.make_engine(model, directory, workspace)
+            run = engine.run()
+            self.assertEqual(run["analysis"]["active_production_orders"], 0)
+            self.assertGreater(
+                next(x for x in run["analysis"]["materials"]
+                     if x["material_id"] == "mat-steel")["recent_consumption_30d"],
+                0,
+            )
+
+    def test_old_consumption_without_active_plan_is_not_a_valid_forecast_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = make_workspace()
+            workspace["production_orders"] = []
+            workspace["movements"] = [{
+                "id": "old-history", "material_id": "mat-steel", "type": "consumption",
+                "quantity": 10, "date": (date.today() - timedelta(days=45)).isoformat(),
+                "note": "",
+            }]
+            engine = self.make_engine(FakeOllama(), directory, workspace)
+            with self.assertRaisesRegex(ValueError, "последние 30 дней"):
+                engine.run()
+
+    def test_approval_is_invalidated_when_workspace_changes_after_analysis(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama()
+            engine = self.make_engine(model, directory)
+            run = engine.run()
+            changed = engine.workspace_store.load()
+            changed["settings"]["budget"] = 90000
+            engine.workspace_store.save(changed)
+            with self.assertRaisesRegex(ValueError, "изменились после расчёта"):
+                engine.approve(run["run_id"])
+            self.assertIsNone(engine.latest_run)
+
+
+    def test_no_purchase_needed_finishes_without_revision_or_human_approval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = make_workspace()
+            for material in workspace["materials"]:
+                material["opening_stock"] = 1000
+            model = FakeOllama(approve_when_blocked=True)
+            engine = self.make_engine(model, directory, workspace)
+            run = engine.run()
+            self.assertEqual(run["rounds"], 1)
+            self.assertEqual(run["coordination"]["status"], "NO_PURCHASE_NEEDED")
+            self.assertFalse(run["coordination"]["can_approve"])
+            self.assertIsNone(run["approval"])
+            self.assertTrue(any(
+                message["message_type"] == "no_order_required"
+                for message in run["messages"]
+            ))
+
 class ApiTests(unittest.TestCase):
     def test_run_endpoint_returns_503_when_ollama_is_offline(self):
         from production_agents import app as app_module
@@ -406,6 +571,67 @@ class ApiTests(unittest.TestCase):
                 thread.join(timeout=3)
                 app_module.ENGINE = previous_engine
 
+    def test_mutation_endpoint_rejects_cross_origin_request(self):
+        from production_agents import app as app_module
+
+        previous_engine = app_module.ENGINE
+        with tempfile.TemporaryDirectory() as directory:
+            app_module.ENGINE = ProductionEngine(
+                workspace_store=WorkspaceStore(Path(directory) / "workspace.json"),
+                ollama=UnavailableOllama(),
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), app_module.RequestHandler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                request = Request(
+                    f"http://127.0.0.1:{server.server_port}/api/workspace",
+                    data=json.dumps(empty_workspace()).encode(),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": "http://attacker.example",
+                    },
+                    method="PUT",
+                )
+                with self.assertRaises(HTTPError) as raised:
+                    urlopen(request, timeout=5)
+                self.assertEqual(raised.exception.code, 403)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                app_module.ENGINE = previous_engine
+
+    def test_mutation_endpoint_requires_application_json(self):
+        from production_agents import app as app_module
+
+        previous_engine = app_module.ENGINE
+        with tempfile.TemporaryDirectory() as directory:
+            app_module.ENGINE = ProductionEngine(
+                workspace_store=WorkspaceStore(Path(directory) / "workspace.json"),
+                ollama=UnavailableOllama(),
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), app_module.RequestHandler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                request = Request(
+                    f"http://127.0.0.1:{server.server_port}/api/workspace",
+                    data=json.dumps(empty_workspace()).encode(),
+                    headers={"Content-Type": "text/plain"},
+                    method="PUT",
+                )
+                with self.assertRaises(HTTPError) as raised:
+                    urlopen(request, timeout=5)
+                self.assertEqual(raised.exception.code, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                app_module.ENGINE = previous_engine
+
+
+if __name__ == "__main__":
 
 if __name__ == "__main__":
     unittest.main()

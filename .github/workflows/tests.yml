@@ -24,7 +24,11 @@ jobs:
         run: python -m compileall -q production_agents tests main.py
       - name: Run backend test suite
         run: python -m unittest discover -s tests -v
-      - name: Install browser DOM test dependency
-        run: npm install --no-save --no-package-lock jsdom@26
+      - name: Install browser test dependencies
+        run: npm install --no-save --no-package-lock jsdom@26 playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Run UI interaction smoke test
         run: node tests/ui_smoke.cjs
+      - name: Run real Chromium end-to-end tests
+        run: node tests/browser_e2e.cjs

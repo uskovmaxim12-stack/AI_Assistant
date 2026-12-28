@@ -4,7 +4,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import os
+import re
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -63,10 +65,52 @@ def _number(
     value = row.get(key, default)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"Поле «{label}» должно быть числом.")
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"Поле «{label}» должно быть конечным числом.") from exc
+    if not math.isfinite(result):
+        raise ValueError(f"Поле «{label}» должно быть конечным числом.")
     if result < minimum or (not allow_zero and result == 0):
         raise ValueError(f"Поле «{label}» имеет недопустимое значение.")
     return result
+
+
+def _integer(
+    row: dict[str, Any],
+    key: str,
+    label: str,
+    *,
+    minimum: int = 0,
+    allow_zero: bool = True,
+    default: int | None = None,
+) -> int:
+    value = _number(
+        row, key, label, minimum=minimum, allow_zero=allow_zero, default=default
+    )
+    if not value.is_integer():
+        raise ValueError(f"Поле «{label}» должно быть целым числом.")
+    return int(value)
+
+
+def _signed_number(row: dict[str, Any], key: str, label: str) -> float:
+    value = row.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Поле «{label}» должно быть числом.")
+    try:
+        result = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"Поле «{label}» должно быть конечным ненулевым числом.") from exc
+    if not math.isfinite(result) or result == 0:
+        raise ValueError(f"Поле «{label}» должно быть конечным ненулевым числом.")
+    return result
+
+
+def _currency_code(value: str, label: str) -> str:
+    code = value.strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", code):
+        raise ValueError(f"Поле «{label}» должно содержать трёхбуквенный код валюты.")
+    return code
 
 
 def _unique_ids(rows: list[dict[str, Any]], section: str) -> set[str]:
@@ -86,25 +130,26 @@ def validate_workspace(source: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Рабочая область должна быть JSON-объектом.")
     data = json.loads(json.dumps(source, ensure_ascii=False))
     data.setdefault("schema_version", 1)
-    if data["schema_version"] != 1:
+    if isinstance(data["schema_version"], bool) or data["schema_version"] != 1:
         raise ValueError("Версия структуры данных не поддерживается.")
 
     company = data.setdefault("company", {"name": "", "currency": "RUB"})
     if not isinstance(company, dict):
         raise ValueError("Раздел предприятия должен быть объектом.")
     company["name"] = _text(company, "name", "Название предприятия", optional=True)
-    company["currency"] = _text(company, "currency", "Валюта", optional=True) or "RUB"
+    raw_currency = _text(company, "currency", "Валюта", optional=True) or "RUB"
+    company["currency"] = _currency_code(raw_currency, "Валюта предприятия")
 
     settings = data.setdefault("settings", {})
     if not isinstance(settings, dict):
         raise ValueError("Настройки должны быть объектом.")
-    settings["planning_horizon_days"] = int(_number(
-        settings, "planning_horizon_days", "Горизонт планирования", minimum=1,
-        allow_zero=False, default=30
-    ))
-    settings["safety_days"] = int(_number(
+    settings["planning_horizon_days"] = _integer(
+        settings, "planning_horizon_days", "Горизонт планирования",
+        minimum=1, allow_zero=False, default=30
+    )
+    settings["safety_days"] = _integer(
         settings, "safety_days", "Страховой запас в днях", default=7
-    ))
+    )
     settings["budget"] = _number(settings, "budget", "Бюджет", default=0)
 
     sections = {
@@ -154,27 +199,41 @@ def validate_workspace(source: dict[str, Any]) -> dict[str, Any]:
         if row.get("supplier_id") not in supplier_ids or row.get("material_id") not in material_ids:
             raise ValueError("В предложении выбран неизвестный поставщик или материал.")
         row["unit_price"] = _number(row, "unit_price", "Цена за единицу")
-        row["lead_time_days"] = int(_number(
-            row, "lead_time_days", "Срок поставки в днях", allow_zero=False
-        ))
+        row["lead_time_days"] = _integer(
+            row, "lead_time_days", "Срок поставки в днях",
+            minimum=1, allow_zero=False
+        )
         row["min_order_qty"] = _number(row, "min_order_qty", "Минимальный заказ", default=0)
         row["pack_size"] = _number(row, "pack_size", "Размер упаковки", allow_zero=False, default=1)
         row["max_quantity"] = _number(row, "max_quantity", "Максимальный объём поставки", default=1e12)
         row["reliability"] = _number(row, "reliability", "Надёжность поставщика", minimum=0, default=95)
         if row["reliability"] > 100:
             raise ValueError("Надёжность поставщика должна быть от 0 до 100%.")
-        row["currency"] = _text(row, "currency", "Валюта предложения", optional=True) or company["currency"]
+        raw_currency = _text(row, "currency", "Валюта предложения", optional=True) or company["currency"]
+        row["currency"] = _currency_code(raw_currency, "Валюта предложения")
     for row in sections["movements"]:
         if row.get("material_id") not in material_ids:
             raise ValueError("Движение склада ссылается на неизвестный материал.")
         if row.get("type") not in {"receipt", "consumption", "adjustment"}:
             raise ValueError("Тип движения должен быть receipt, consumption или adjustment.")
-        row["quantity"] = _number(row, "quantity", "Количество движения", allow_zero=False)
+        if row["type"] in {"receipt", "consumption"}:
+            row["quantity"] = _number(
+                row, "quantity", "Количество движения", allow_zero=False
+            )
+        else:
+            row["quantity"] = _signed_number(
+                row, "quantity", "Корректировка складского остатка"
+            )
         row["date"] = _text(row, "date", "Дата движения")
         try:
-            date.fromisoformat(row["date"])
+            movement_date = date.fromisoformat(row["date"])
         except ValueError as exc:
             raise ValueError("Дата движения должна быть в формате ГГГГ-ММ-ДД.") from exc
+        if movement_date > date.today():
+            raise ValueError(
+                "Дата складского движения не может быть в будущем: "
+                "журнал содержит уже состоявшиеся операции."
+            )
         row["note"] = _text(row, "note", "Комментарий движения", optional=True)
     for row in sections["production_orders"]:
         if row.get("product_id") not in product_ids:
@@ -244,10 +303,15 @@ def import_csv(workspace: dict[str, Any], entity: str, csv_text: str) -> dict[st
             raise ValueError(f"В CSV неверное число в столбце {key}.") from exc
 
     def find(items: list[dict[str, Any]], key: str, value: str, label: str) -> dict[str, Any]:
-        result = next((item for item in items if item[key] == value), None)
-        if result is None:
+        matches = [item for item in items if item[key] == value]
+        if not matches:
             raise ValueError(f"Не найдено {label}: {value}. Сначала импортируйте справочник.")
-        return result
+        if len(matches) > 1:
+            raise ValueError(
+                f"Найдено несколько записей «{label}» со значением «{value}». "
+                "Уточните справочник, чтобы ссылка была однозначной."
+            )
+        return matches[0]
 
     added = 0
     for row in rows:
@@ -283,7 +347,7 @@ def import_csv(workspace: dict[str, Any], entity: str, csv_text: str) -> dict[st
             data["offers"].append({
                 "id": new_id(), "supplier_id": supplier["id"], "material_id": material["id"],
                 "unit_price": number(row, "unit_price"),
-                "lead_time_days": int(number(row, "lead_time_days")),
+                "lead_time_days": number(row, "lead_time_days"),
                 "min_order_qty": number(row, "min_order_qty"),
                 "pack_size": number(row, "pack_size", 1),
                 "max_quantity": number(row, "max_quantity", 1e12),

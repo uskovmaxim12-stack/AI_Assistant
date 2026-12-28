@@ -101,16 +101,18 @@ class AnalystAgent:
         priorities = result.get("priority_material_ids")
         observations = result.get("observations")
         known_ids = {item["material_id"] for item in analysis["materials"]}
-        if not isinstance(risks, list) or not all(isinstance(value, str) for value in risks):
-            raise AgentResponseError("Аналитик: risks должен быть массивом строк.")
+        if not isinstance(risks, list) or not all(
+            isinstance(value, str) and value.strip() for value in risks
+        ):
+            raise AgentResponseError("Аналитик: risks должен быть массивом непустых строк.")
         if not isinstance(priorities, list) or not all(
             isinstance(value, str) and value in known_ids for value in priorities
         ):
             raise AgentResponseError("Аналитик: priority_material_ids содержит неизвестный id.")
         if not isinstance(observations, list) or not all(
-            isinstance(value, str) for value in observations
+            isinstance(value, str) and value.strip() for value in observations
         ):
-            raise AgentResponseError("Аналитик: observations должен быть массивом строк.")
+            raise AgentResponseError("Аналитик: observations должен быть массивом непустых строк.")
         note = {
             "headline": headline,
             "risks": [value.strip()[:220] for value in risks[:8]],
@@ -215,6 +217,10 @@ class SupplierAgent:
                     raise AgentResponseError("Снабженец вернул некорректный выбор.")
                 material_id = row.get("material_id")
                 offer_id = row.get("offer_id")
+                if not isinstance(material_id, str) or not isinstance(offer_id, str):
+                    raise AgentResponseError(
+                        "Снабженец должен вернуть строковые material_id и offer_id."
+                    )
                 if material_id not in expected or material_id in choices:
                     raise AgentResponseError("Снабженец вернул лишний или повторный материал.")
                 allowed = {item["offer_id"] for item in options_by_material[material_id]}
@@ -338,16 +344,26 @@ class CoordinatorAgent:
         )
         decision = result.get("decision")
         revision_action = result.get("revision_action")
-        if decision not in {"approve", "revise", "block"}:
+        if not isinstance(decision, str) or decision not in {"approve", "revise", "block"}:
             raise AgentResponseError("Координатор: decision должен быть approve, revise или block.")
-        if revision_action not in {"budget_optimize", "resolve_supply_risk", "none"}:
+        if not isinstance(revision_action, str) or revision_action not in {
+            "budget_optimize", "resolve_supply_risk", "none"
+        }:
             raise AgentResponseError("Координатор: неверное revision_action.")
         summary = _required_text(result, "summary", "Координатор")
         attention = result.get("attention")
-        if not isinstance(attention, list) or not all(isinstance(item, str) for item in attention):
-            raise AgentResponseError("Координатор: attention должен быть массивом строк.")
+        if not isinstance(attention, list) or not all(
+            isinstance(item, str) and item.strip() for item in attention
+        ):
+            raise AgentResponseError(
+                "Координатор: attention должен быть массивом непустых строк."
+            )
 
-        if not validation["can_approve"] and decision == "approve":
+        if (
+            not validation["can_approve"]
+            and validation["status"] != "NO_PURCHASE_NEEDED"
+            and decision == "approve"
+        ):
             effective_decision = "revise" if can_request_revision else "block"
             summary = "Независимая проверка не разрешила подтверждение; требуется пересмотр."
         elif decision == "revise" and not can_request_revision:
