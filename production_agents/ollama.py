@@ -9,7 +9,11 @@ from urllib.request import Request, urlopen
 
 
 class OllamaError(RuntimeError):
-    pass
+    """Ollama connection or inference transport failure."""
+
+
+class AgentResponseError(OllamaError):
+    """The model answered, but its structured decision was incomplete or invalid."""
 
 
 class OllamaClient:
