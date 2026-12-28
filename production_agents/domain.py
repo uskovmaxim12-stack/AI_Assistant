@@ -101,9 +101,24 @@ def analyse_inventory(workspace: dict[str, Any], as_of: date | None = None) -> d
                 max(required_quantity, float(offer["min_order_qty"])),
                 float(offer["pack_size"]),
             )
-            stock_at_arrival = stock - daily_demand * offer["lead_time_days"]
+            arrival_date = today + timedelta(days=offer["lead_time_days"])
+            planned_consumption_before_arrival = sum(
+                demand for due_date, demand in demand_by_date.items()
+                if due_date <= arrival_date
+            )
+            stock_at_arrival = (
+                stock
+                - historical_daily * offer["lead_time_days"]
+                - planned_consumption_before_arrival
+            )
             capacity_ok = quantity <= float(offer["max_quantity"])
-            arrives_before_stockout = stock_at_arrival > 0 or daily_demand == 0
+            future_need_after_arrival = (
+                first_need_date is None or first_need_date >= arrival_date
+            )
+            arrives_before_stockout = (
+                stock_at_arrival >= -1e-6
+                and (future_need_after_arrival or stock_at_arrival > 0)
+            )
             currency_ok = offer["currency"] == workspace["company"]["currency"]
             options.append({
                 "offer_id": offer["id"],
