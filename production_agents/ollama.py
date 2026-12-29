@@ -32,7 +32,13 @@ class OllamaClient:
             raise OllamaError(f"Ollama недоступна: {exc}") from exc
         return sorted(item.get("name", "") for item in payload.get("models", []) if item.get("name"))
 
-    def chat_json(self, model: str, system: str, user_payload: dict[str, Any]) -> dict[str, Any]:
+    def chat_json(
+        self,
+        model: str,
+        system: str,
+        user_payload: dict[str, Any],
+        history: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
         started = time.perf_counter()
         self.last_call_ms = 0
         self.last_error = None
@@ -40,10 +46,16 @@ class OllamaClient:
             "model": model,
             "stream": False,
             "format": "json",
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-            ],
+            "messages": (
+                [{"role": "system", "content": system}]
+                + [
+                    item for item in (history or [])[-16:]
+                    if isinstance(item, dict)
+                    and item.get("role") in {"user", "assistant"}
+                    and isinstance(item.get("content"), str)
+                ]
+                + [{"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}]
+            ),
             "options": {"temperature": 0.2},
         }).encode("utf-8")
         request = Request(

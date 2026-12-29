@@ -154,11 +154,21 @@ async function main() {
     ["production", "Производство"],
     ["suppliers", "Поставщики"],
     ["analysis", "ИИ-аналитика"],
+    ["agents", "Комната агентов"],
     ["data", "Данные и настройки"],
   ]) {
     click(window.document.querySelector('[data-page="' + name + '"]'));
     assert.match(window.document.querySelector("#content h1")?.textContent || "", new RegExp(heading));
   }
+
+  click(window.document.querySelector('[data-page="agents"]'));
+  const monitorButton = [...window.document.querySelectorAll("button")]
+    .find(button => button.textContent.includes("Открыть монитор"));
+  click(monitorButton);
+  assert.ok(window.document.querySelector("#agentModal").classList.contains("open"));
+  assert.match(window.document.querySelector("#agentModalBody").textContent, /Что агент отправил модели/);
+  click(window.document.querySelector("#agentModalClose"));
+  assert.ok(!window.document.querySelector("#agentModal").classList.contains("open"));
 
   await wait(20);
   assert.deepEqual(jsdomErrors, [], "The UI raised browser runtime errors");

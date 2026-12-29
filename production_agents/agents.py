@@ -1,7 +1,8 @@
 """Company-neutral LLM agents for stock analysis and procurement."""
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, Callable
 
 from .domain import build_purchase_plan
 from .messaging import MessageBus
@@ -40,6 +41,68 @@ COORDINATOR_PROMPT = (
 )
 
 
+class AgentSession:
+    """One agent's private model context and observable model-call events."""
+
+    def __init__(
+        self,
+        ollama: OllamaClient,
+        name: str,
+        reporter: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> None:
+        self.ollama = ollama
+        self.name = name
+        self.reporter = reporter
+        self.history: list[dict[str, str]] = []
+        self.calls = 0
+
+    def _chat(
+        self,
+        model: str,
+        system: str,
+        payload: dict[str, Any],
+        task: str,
+    ) -> dict[str, Any]:
+        if self.reporter:
+            self.reporter(self.name, {
+                "status": "working",
+                "task": task,
+                "model": model,
+                "last_input": payload,
+                "last_output": None,
+            })
+        try:
+            result = self.ollama.chat_json(
+                model, system, payload, history=list(self.history)
+            )
+        except Exception as exc:
+            if self.reporter:
+                self.reporter(self.name, {
+                    "status": "error",
+                    "task": task,
+                    "model": model,
+                    "error": str(exc),
+                })
+            raise
+        self.calls += 1
+        self.history.extend([
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            {"role": "assistant", "content": json.dumps(result, ensure_ascii=False)},
+        ])
+        self.history = self.history[-16:]
+        if self.reporter:
+            self.reporter(self.name, {
+                "status": "working",
+                "task": task,
+                "model": model,
+                "last_input": payload,
+                "last_output": result,
+                "calls": self.calls,
+                "context_messages": len(self.history),
+            })
+        return result
+
+
 def _required_text(data: dict[str, Any], key: str, agent: str, limit: int = 500) -> str:
     value = data.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -47,11 +110,11 @@ def _required_text(data: dict[str, Any], key: str, agent: str, limit: int = 500)
     return value.strip()[:limit]
 
 
-class AnalystAgent:
+class AnalystAgent(AgentSession):
     name = "analyst"
 
-    def __init__(self, ollama: OllamaClient) -> None:
-        self.ollama = ollama
+    def __init__(self, ollama: OllamaClient, reporter=None) -> None:
+        super().__init__(ollama, self.name, reporter)
 
     def analyse(
         self,
@@ -81,7 +144,7 @@ class AnalystAgent:
             }
             for item in analysis["materials"]
         ]
-        result = self.ollama.chat_json(
+        result = self._chat(
             model,
             ANALYST_PROMPT,
             {
@@ -94,6 +157,7 @@ class AnalystAgent:
                 "reviewed_examples": examples,
                 "round": round_number,
             },
+            "Проверка складских остатков, расхода и риска дефицита",
         )
         headline = _required_text(result, "headline", "Аналитик")
         handoff = _required_text(result, "handoff", "Аналитик")
@@ -136,12 +200,12 @@ class AnalystAgent:
         }
 
 
-class SupplierAgent:
+class SupplierAgent(AgentSession):
     name = "procurement"
     MAX_MISSING_RETRIES = 2
 
-    def __init__(self, ollama: OllamaClient) -> None:
-        self.ollama = ollama
+    def __init__(self, ollama: OllamaClient, reporter=None) -> None:
+        super().__init__(ollama, self.name, reporter)
 
     def prepare(
         self,
@@ -161,6 +225,10 @@ class SupplierAgent:
             if message.message_type == "revision_request"
         ]
         revision = revision_messages[-1] if revision_messages else {}
+        if not analyst_messages:
+            raise AgentResponseError(
+                "Снабженец не получил адресный отчёт аналитика. Работа остановлена."
+            )
         materials = {item["material_id"]: item for item in analysis["materials"]}
         options_by_material = {
             item["material_id"]: item["eligible_options"]
@@ -202,7 +270,10 @@ class SupplierAgent:
             "reviewed_examples": examples or [],
             "round": round_number,
         }
-        result = self.ollama.chat_json(model, SUPPLIER_PROMPT, base_payload)
+        result = self._chat(
+            model, SUPPLIER_PROMPT, base_payload,
+            "Сравнение коммерческих предложений и выбор поставщиков",
+        )
         total_call_ms = self.ollama.last_call_ms
         summary = _required_text(result, "summary", "Снабженец")
         choices: dict[str, str] = {}
@@ -245,7 +316,7 @@ class SupplierAgent:
                 material_id: required_materials[material_id]
                 for material_id in sorted(missing)
             }
-            result = self.ollama.chat_json(
+            result = self._chat(
                 model,
                 SUPPLIER_PROMPT,
                 {
@@ -260,6 +331,7 @@ class SupplierAgent:
                     "coordinator_revision": revision,
                     "round": round_number,
                 },
+                "Повторный выбор для материалов, пропущенных в первом ответе",
             )
             total_call_ms += self.ollama.last_call_ms
             absorb(result, set(missing))
@@ -279,6 +351,9 @@ class SupplierAgent:
             "summary": summary,
             "completion_retries": retries,
             "revision_round": round_number,
+            "model": model,
+            "model_calls": self.calls,
+            "context_messages": len(self.history),
         }
         bus.send(
             self.name,
@@ -305,11 +380,11 @@ class SupplierAgent:
         }
 
 
-class CoordinatorAgent:
+class CoordinatorAgent(AgentSession):
     name = "coordinator"
 
-    def __init__(self, ollama: OllamaClient) -> None:
-        self.ollama = ollama
+    def __init__(self, ollama: OllamaClient, reporter=None) -> None:
+        super().__init__(ollama, self.name, reporter)
 
     def review(
         self,
@@ -330,7 +405,11 @@ class CoordinatorAgent:
             message.payload for message in bus.inbox(self.name)
             if message.message_type == "purchase_proposal"
         ]
-        result = self.ollama.chat_json(
+        if not analyst_reports or not procurement_reports:
+            raise AgentResponseError(
+                "Координатор не получил отчёт аналитика и проект снабженца."
+            )
+        result = self._chat(
             model,
             COORDINATOR_PROMPT,
             {
@@ -341,6 +420,7 @@ class CoordinatorAgent:
                 "reviewed_examples": examples or [],
                 "round": round_number,
             },
+            "Независимая проверка проекта закупки, бюджета и рисков",
         )
         decision = result.get("decision")
         revision_action = result.get("revision_action")

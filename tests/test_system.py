@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import threading
+import time
 import unittest
 from datetime import date, timedelta
 from http.server import ThreadingHTTPServer
@@ -107,13 +108,25 @@ class FakeOllama:
         self.omit_used = False
         self.calls: list[str] = []
         self.supplier_payloads: list[dict] = []
+        self.call_records: list[dict] = []
         self.last_call_ms = 2
 
     def list_models(self):
-        return ["test-model:latest"]
+        return [
+            "test-model:latest",
+            "analyst-model:latest",
+            "procurement-model:latest",
+            "coordinator-model:latest",
+        ]
 
-    def chat_json(self, model, system, user_payload):
+    def chat_json(self, model, system, user_payload, history=None):
         self.calls.append(system)
+        self.call_records.append({
+            "system": system,
+            "model": model,
+            "history": list(history or []),
+            "thread": threading.current_thread().name,
+        })
         self.last_call_ms = 2
         if system == self.fail_on:
             raise OllamaError("Simulated Ollama inference failure.")
@@ -360,6 +373,73 @@ class MessagingTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
+    def test_default_engine_owns_three_distinct_ollama_clients(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = WorkspaceStore(Path(directory) / "workspace.json")
+            store.save(make_workspace())
+            engine = ProductionEngine(
+                workspace_store=store,
+                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
+            )
+            clients = [
+                engine.agent_clients["analyst"],
+                engine.agent_clients["procurement"],
+                engine.agent_clients["coordinator"],
+            ]
+            self.assertEqual(len({id(client) for client in clients}), 3)
+
+    def test_each_agent_can_use_a_different_installed_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama()
+            engine = self.make_engine(model, directory)
+            selected = {
+                "analyst": "analyst-model:latest",
+                "procurement": "procurement-model:latest",
+                "coordinator": "coordinator-model:latest",
+            }
+            run = engine.run(selected)
+            by_role = {
+                "analyst": ANALYST_PROMPT,
+                "procurement": SUPPLIER_PROMPT,
+                "coordinator": COORDINATOR_PROMPT,
+            }
+            actual = {
+                role: next(
+                    call["model"] for call in model.call_records
+                    if call["system"] == prompt
+                )
+                for role, prompt in by_role.items()
+            }
+            self.assertEqual(actual, selected)
+            self.assertEqual(run["models"], selected)
+
+    def test_each_agent_has_a_private_context_and_its_own_worker_thread(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = FakeOllama()
+            engine = self.make_engine(model, directory)
+            run = engine.run({
+                "analyst": "test-model:latest",
+                "procurement": "test-model:latest",
+                "coordinator": "test-model:latest",
+            })
+            first_calls = {
+                role: next(record for record in model.call_records if record["system"] == prompt)
+                for role, prompt in (
+                    ("analyst", ANALYST_PROMPT),
+                    ("procurement", SUPPLIER_PROMPT),
+                    ("coordinator", COORDINATOR_PROMPT),
+                )
+            }
+            self.assertTrue(all(record["history"] == [] for record in first_calls.values()))
+            self.assertEqual(
+                len({record["thread"] for record in first_calls.values()}), 3
+            )
+            self.assertIn("models", run)
+            self.assertEqual(set(run["models"]), {"analyst", "procurement", "coordinator"})
+            self.assertGreater(run["agent_monitor"]["analyst"]["context_messages"], 0)
+            self.assertGreater(run["agent_monitor"]["procurement"]["context_messages"], 0)
+            self.assertGreater(run["agent_monitor"]["coordinator"]["context_messages"], 0)
+
     def make_engine(self, ollama, directory, workspace=None):
         store = WorkspaceStore(Path(directory) / "workspace.json")
         store.save(workspace or make_workspace())
@@ -541,6 +621,83 @@ class EngineTests(unittest.TestCase):
             ))
 
 class ApiTests(unittest.TestCase):
+    def test_run_endpoint_exposes_live_states_from_three_real_workers(self):
+        from production_agents import app as app_module
+
+        previous_engine = app_module.ENGINE
+        previous_runs = app_module.RUNS
+        with tempfile.TemporaryDirectory() as directory:
+            store = WorkspaceStore(Path(directory) / "workspace.json")
+            store.save(make_workspace())
+            model = FakeOllama()
+            app_module.RUNS = {}
+            app_module.ENGINE = ProductionEngine(
+                workspace_store=store,
+                ollama=model,
+                feedback=FeedbackMemory(Path(directory) / "feedback.jsonl"),
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), app_module.RequestHandler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                request = Request(
+                    f"http://127.0.0.1:{server.server_port}/api/run",
+                    data=json.dumps({
+                        "models": {
+                            "analyst": "test-model:latest",
+                            "procurement": "test-model:latest",
+                            "coordinator": "test-model:latest",
+                        }
+                    }).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 202)
+                    job = json.loads(response.read().decode())
+                self.assertEqual(job["status"], "running")
+
+                deadline = time.monotonic() + 10
+                state = None
+                while time.monotonic() < deadline:
+                    with urlopen(
+                        f"http://127.0.0.1:{server.server_port}/api/runs/{job['run_id']}",
+                        timeout=5,
+                    ) as response:
+                        state = json.loads(response.read().decode())
+                    if state["status"] != "running":
+                        break
+                    time.sleep(0.02)
+
+                self.assertIsNotNone(state)
+                self.assertEqual(state["status"], "completed", state.get("error"))
+                self.assertEqual(state["result"]["run_id"], job["run_id"])
+                self.assertEqual(
+                    {key for key, value in state["agents"].items() if value["calls"] > 0},
+                    {"analyst", "procurement", "coordinator"},
+                )
+                for role in ("analyst", "procurement", "coordinator"):
+                    self.assertIsInstance(state["agents"][role]["last_input"], dict)
+                    self.assertIsInstance(state["agents"][role]["last_output"], dict)
+                    self.assertEqual(
+                        state["agents"][role]["model"],
+                        "test-model:latest",
+                    )
+                worker_names = {
+                    record["thread"] for record in model.call_records
+                    if record["system"] in {
+                        ANALYST_PROMPT, SUPPLIER_PROMPT, COORDINATOR_PROMPT
+                    }
+                }
+                self.assertEqual(len(worker_names), 3)
+                self.assertTrue(state["messages"])
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                app_module.ENGINE = previous_engine
+                app_module.RUNS = previous_runs
+
     def test_run_endpoint_returns_503_when_ollama_is_offline(self):
         from production_agents import app as app_module
 

@@ -93,11 +93,17 @@ async function main() {
       ["production", "Производство"],
       ["suppliers", "Поставщики"],
       ["analysis", "ИИ-аналитика"],
+      ["agents", "Комната агентов"],
       ["data", "Данные и настройки"],
     ]) {
       await page.locator('[data-page="' + id + '"]').click();
       assert.match(await page.locator("#content h1").innerText(), new RegExp(heading));
     }
+    await page.locator('[data-page="agents"]').click();
+    await page.getByRole("button", { name: "Открыть монитор" }).first().click();
+    assert.match(await page.locator("#agentModalTitle").innerText(), /Монитор: Аналитик/);
+    await page.locator("#agentModalClose").click();
+    assert.equal(await page.locator("#agentModal").isVisible(), false);
 
     // Save enterprise settings and validate them after a full page reload.
     await page.locator('[data-page="data"]').click();

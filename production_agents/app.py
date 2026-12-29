@@ -1,11 +1,14 @@
 """Local-only HTTP API for the company-neutral procurement workspace."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock, Thread
+from uuid import uuid4
 from urllib.parse import urlparse
 
 from .engine import ProductionEngine
@@ -16,6 +19,69 @@ from .workspace import WorkspaceStore, import_csv
 STORE = WorkspaceStore()
 ENGINE = ProductionEngine(workspace_store=STORE)
 WEB_ROOT = Path(__file__).with_name("web")
+RUNS: dict[str, dict] = {}
+RUNS_LOCK = Lock()
+
+
+def _start_agent_run(payload: dict) -> dict:
+    available = ENGINE.ollama.list_models()
+    if not available:
+        raise OllamaError("В Ollama не установлены модели. Запуск агентов невозможен.")
+    requested_models = payload.get("models")
+    requested_model = payload.get("model")
+    if requested_models is not None and not isinstance(requested_models, dict):
+        raise ValueError("Поле models должно содержать отдельную модель для каждого агента.")
+    if requested_model is not None and not isinstance(requested_model, str):
+        raise ValueError("Поле model должно быть строкой.")
+
+    run_id = str(uuid4())
+    with RUNS_LOCK:
+        for previous in RUNS.values():
+            if previous.get("status") == "running":
+                raise RuntimeError("Агенты уже выполняют другую задачу.")
+        RUNS[run_id] = {
+            "run_id": run_id,
+            "status": "running",
+            "round": 0,
+            "agents": {
+                "analyst": {"name": "Аналитик", "status": "waiting", "task": "Ожидает запуска", "calls": 0},
+                "procurement": {"name": "Снабженец", "status": "waiting", "task": "Ожидает отчёт аналитика", "calls": 0},
+                "coordinator": {"name": "Координатор", "status": "waiting", "task": "Ожидает проект закупки", "calls": 0},
+            },
+            "messages": [],
+            "result": None,
+            "error": None,
+        }
+
+    def report(progress: dict) -> None:
+        with RUNS_LOCK:
+            if run_id in RUNS:
+                RUNS[run_id].update(progress)
+
+    def work() -> None:
+        try:
+            result = ENGINE.run(
+                requested_models if requested_models is not None else requested_model,
+                progress_callback=report,
+                run_id=run_id,
+            )
+            with RUNS_LOCK:
+                RUNS[run_id].update({
+                    "status": "completed",
+                    "result": result,
+                    "agents": result.get("agent_monitor", RUNS[run_id]["agents"]),
+                    "messages": result.get("messages", []),
+                })
+        except Exception as exc:
+            with RUNS_LOCK:
+                RUNS[run_id].update({
+                    "status": "error",
+                    "error": str(exc),
+                    "error_type": type(exc).__name__,
+                })
+
+    Thread(target=work, name=f"agent-run-{run_id[:8]}", daemon=True).start()
+    return {"run_id": run_id, "status": "running"}
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -113,6 +179,16 @@ class RequestHandler(BaseHTTPRequestHandler):
                 "storage": "local",
             })
             return
+        if path.startswith("/api/runs/"):
+            run_id = path.rsplit("/", 1)[-1]
+            with RUNS_LOCK:
+                current = RUNS.get(run_id)
+                snapshot = copy.deepcopy(current) if current else None
+            if snapshot is None:
+                self._json(404, {"error": "Запуск не найден."})
+            else:
+                self._json(200, snapshot)
+            return
         self._json(404, {"error": "Маршрут не найден."})
 
     def do_PUT(self) -> None:
@@ -137,8 +213,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             path = urlparse(self.path).path
             if path == "/api/run":
-                result = ENGINE.run(payload.get("model") or None)
-                self._json(200, result)
+                job = _start_agent_run(payload)
+                self._json(202, job)
                 return
             if path == "/api/import/csv":
                 entity = str(payload.get("entity", ""))
@@ -169,6 +245,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Маршрут не найден."})
         except AgentResponseError as exc:
             self._json(502, {"error": str(exc), "code": "AGENT_RESPONSE_INVALID"})
+        except RuntimeError as exc:
+            self._json(409, {"error": str(exc), "code": "RUN_ALREADY_ACTIVE"})
         except OllamaError as exc:
             self._json(503, {"error": str(exc), "code": "OLLAMA_REQUIRED"})
         except (ValueError, json.JSONDecodeError) as exc:
