@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: "22"
       - name: Compile Python
-        run: python -m compileall -q production_agents tests main.py
+        run: python -m compileall -q production_agents experimental_agent_room tests main.py
       - name: Run backend test suite
         run: python -m unittest discover -s tests -v
       - name: Install browser test dependencies
@@ -32,3 +32,5 @@ jobs:
         run: node tests/ui_smoke.cjs
       - name: Run real Chromium end-to-end tests
         run: node tests/browser_e2e.cjs
+      - name: Run experimental agent room Chromium end-to-end test
+        run: node tests/room_browser_e2e.cjs

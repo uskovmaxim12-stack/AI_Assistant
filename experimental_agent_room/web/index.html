@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101010"><title>Комната агентов</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--line:#393939;--text:#eee;--muted:#aaa;--accent:#65d5ca;--warn:#e4c078;--bad:#ed9292}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Arial,sans-serif}
+.shell{max-width:1400px;margin:auto;padding:20px}header,.row,.desk-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:20px}.brand{display:flex;gap:10px;align-items:center}.logo{background:var(--accent);color:#08201e;border-radius:6px;padding:7px 9px;font-weight:bold}.muted,small{color:var(--muted)}
+h1{font-size:23px;margin:0 0 4px}h2{font-size:15px;margin:0 0 12px}.intro{font-size:12px;color:var(--muted);margin:0 0 18px}
+.panel,.desk{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:14px;margin-bottom:14px}
+.form-grid,.agents,.details,.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.agents{grid-template-columns:repeat(3,minmax(0,1fr))}
+.field{display:grid;gap:5px}.field label{font-size:11px;color:#ccc}.field textarea,.field select{background:#101010;border:1px solid #494949;border-radius:5px;padding:9px;color:white;width:100%;font:inherit}.field textarea{min-height:90px;resize:vertical}
+.models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{border:1px solid #555;background:#303030;color:white;border-radius:5px;padding:8px 12px;font-size:12px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#09211f}button.stop{color:var(--bad);border-color:#714444}
+.status{font-size:10px;border:1px solid #555;border-radius:4px;padding:3px 7px;color:#bbb}.working,.continue{color:var(--accent);border-color:#39716c}.done,.completed{color:#9ed6a0;border-color:#446c48}.waiting_user,.blocked{color:var(--warn);border-color:#77633f}.error,.completed_with_errors{color:var(--bad);border-color:#714444}
+.monitor{background:#070909;border:5px solid #3e4444;border-radius:6px;padding:9px;min-height:150px;color:#d9e7e4;font:11px/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto}
+.desk-head strong{font-size:13px}.desk p{font-size:11px;color:var(--muted);min-height:40px}.desk small{display:block;margin:7px 0}
+.details{grid-template-columns:1fr 1fr;margin-top:12px}.details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#101010;border:1px solid #444;border-radius:5px;padding:9px;font:10px/1.4 Consolas,monospace}
+.list{display:grid;gap:6px}.item{background:#232323;border:1px solid #414141;border-radius:5px;padding:8px;font-size:11px;overflow-wrap:anywhere}.item b{display:block;margin-bottom:3px}.item small{display:block;margin:0 0 4px}
+.empty{border:1px dashed #555;border-radius:5px;padding:16px;text-align:center;color:#888;font-size:11px}
+.question{border:1px solid #75633f;background:#282318;padding:10px;border-radius:5px;margin:8px 0;font-size:11px}.question b{display:block;color:var(--warn)}
+.reply{display:flex;gap:8px;margin-top:8px}.reply textarea{flex:1;min-width:0;background:#101010;border:1px solid #555;border-radius:5px;color:white;padding:8px;min-height:52px}
+footer{text-align:center;color:#777;font-size:10px;padding:10px}
+@media(max-width:850px){.agents{grid-template-columns:1fr 1fr}.columns{grid-template-columns:1fr}}
+@media(max-width:600px){.shell{padding:12px}.form-grid,.models,.agents,.details{grid-template-columns:1fr}header{align-items:flex-start}.actions button{flex:1}.reply{flex-direction:column}}
+</style></head>
+<body><main class="shell">
+<header><div class="brand"><div class="logo">AI</div><div><b>Тестовая комната</b><small>Три независимых агента · локальная Ollama</small></div></div><div id="connection" class="muted">Проверка Ollama…</div></header>
+<h1>Комната агентов</h1><p class="intro">Поставь задачу команде. Каждый агент сам выбирает следующий шаг и работает со своей модельной сессией.</p>
+<section class="panel">
+<h2>Задача менеджера</h2><div class="form-grid">
+<div class="field"><label for="task">Что нужно сделать</label><textarea id="task" maxlength="12000" placeholder="Например: подготовить план закупки сырья для нового заказа."></textarea></div>
+<div class="field"><label for="context">Исходные данные (необязательно)</label><textarea id="context" maxlength="12000" placeholder="Остатки, материалы, реальные предложения, цены, сроки и другие сведения. Пусто по умолчанию."></textarea></div>
+</div>
+<div class="models">
+<div class="field"><label for="model-analyst">Модель аналитика</label><select id="model-analyst" disabled></select></div>
+<div class="field"><label for="model-procurement">Модель снабженца</label><select id="model-procurement" disabled></select></div>
+<div class="field"><label for="model-coordinator">Модель координатора</label><select id="model-coordinator" disabled></select></div>
+</div>
+<div class="actions"><div class="field"><label for="maxSteps">Шагов на агента</label><select id="maxSteps"><option value="3">3</option><option value="5" selected>5</option><option value="7">7</option><option value="8">8</option></select></div><button id="start" class="primary" disabled>Запустить</button><button id="stop" class="stop" disabled>Остановить</button><span class="muted">Эксперимент не меняет Production Agents и не совершает закупки.</span></div>
+</section>
+<section class="panel"><div class="row"><h2>Рабочие места</h2><span id="runStatus" class="status">Ожидает задачу</span></div>
+<div id="agents" class="agents"><div class="empty">Сначала запусти задачу.</div></div><div id="monitorDetail"></div></section>
+<section class="panel"><h2>Общий рабочий стол</h2><div class="columns">
+<div><h3 style="font-size:12px">Сообщения</h3><div id="messages" class="list"><div class="empty">Пока сообщений нет.</div></div></div>
+<div><h3 style="font-size:12px">Наблюдения и задачи</h3><div id="board" class="list"><div class="empty">Пока пусто.</div></div></div>
+</div><div id="questions"></div></section>
+<footer>ЭКСПЕРИМЕНТ · ДАННЫЕ ЖИВУТ ТОЛЬКО В ПАМЯТИ ТЕКУЩЕГО ЗАПУСКА</footer>
+</main><script>
+const $=id=>document.getElementById(id),roles=["analyst","procurement","coordinator"],names={analyst:"Аналитик",procurement:"Снабженец",coordinator:"Координатор"};
+let models=[],runId="",timer=null,current=null,selected="analyst";
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pretty=v=>JSON.stringify(v??{},null,2);
+async function api(url,body){const r=await fetch(url,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||"Ошибка запроса");return d}
+function status(s){return({waiting:"Ожидает",working:"Работает",continue:"Продолжает",done:"Закончил",waiting_user:"Ждёт ответа",blocked:"Заблокирован",error:"Ошибка",completed:"Готово",completed_with_errors:"Есть ошибки",limit_reached:"Лимит шагов",stopped:"Остановлено",stopping:"Останавливается"})[s]||s||"Ожидание"}
+async function loadModels(){try{const d=await api("/api/models");models=d.models||[];$("connection").textContent=d.available?"Ollama · "+models.length+" моделей":d.error||"Нет моделей";for(const role of roles){const s=$("model-"+role);s.innerHTML=models.map(m=>'<option value="'+esc(m)+'">'+esc(m)+'</option>').join("")||'<option value="">Модели не найдены</option>';s.disabled=!models.length}$("start").disabled=!models.length}catch(e){$("connection").textContent="Ollama недоступна";$("start").disabled=true}}
+function drawAgents(d){$("agents").innerHTML=roles.map(role=>{const a=d.agents[role]||{},recent=(a.events||[]).slice(-5).map(e=>"["+new Date(e.at).toLocaleTimeString()+"] "+e.message).join("\n");return '<article class="desk"><div class="desk-head"><strong>'+names[role]+'</strong><span class="status '+esc(a.status)+'">'+esc(status(a.status))+'</span></div><small>'+esc(a.model||"—")+' · шаг '+esc(a.steps||0)+' · вызовы '+esc(a.calls||0)+'</small><div class="monitor">'+esc(recent||a.public_update||"Ожидает задачу")+'</div><p>'+esc(a.public_update||"")+'<br>'+esc(a.reason_summary||"")+'</p><button data-monitor="'+role+'">Открыть монитор</button></article>'}).join("")}
+function drawMonitor(d){const a=d.agents[selected];if(!a){$("monitorDetail").innerHTML="";return}$("monitorDetail").innerHTML='<div style="border-top:1px solid #444;margin-top:13px;padding-top:12px"><div class="row"><h2>Монитор: '+names[selected]+'</h2><span class="status '+esc(a.status)+'">'+esc(status(a.status))+'</span></div><div class="details"><div><b>Запрос к модели</b><pre>'+esc(pretty(a.last_input))+'</pre></div><div><b>Ответ модели</b><pre>'+esc(pretty(a.last_output))+'</pre></div></div><h3 style="font-size:12px">Журнал событий</h3><div class="list">'+(a.events||[]).slice().reverse().map(e=>'<div class="item"><small>'+esc(new Date(e.at).toLocaleTimeString())+' · '+esc(e.kind)+'</small><b>'+esc(e.message)+'</b><pre>'+esc(pretty(e.data))+'</pre></div>').join("")+'</div><h3 style="font-size:12px">Итог агента</h3><div class="item">'+esc(a.final_report||"Пока не завершил работу.")+'</div></div>'}
+function drawBoard(d){$("messages").innerHTML=d.messages?.length?d.messages.slice().reverse().map(m=>'<div class="item"><small>'+esc(names[m.sender]||"Менеджер")+' → '+esc(m.recipient==="all"?"всем":names[m.recipient]||m.recipient)+'</small><b>'+esc(m.subject)+'</b>'+esc(m.content)+'</div>').join(""):'<div class="empty">Пока сообщений нет.</div>';const all=[...(d.findings||[]).map(x=>({kind:"Наблюдение",author:x.author,title:x.title,body:x.details})),...(d.work_items||[]).map(x=>({kind:"Задача",author:x.created_by,title:x.title,body:x.description+" · "+(names[x.assigned_to]||x.assigned_to)}))];$("board").innerHTML=all.length?all.slice().reverse().map(x=>'<div class="item"><small>'+esc(x.kind)+' · '+esc(names[x.author]||"Агент")+'</small><b>'+esc(x.title)+'</b>'+esc(x.body)+'</div>').join(""):'<div class="empty">Пока пусто.</div>';const open=(d.questions||[]).filter(q=>!q.answered);$("questions").innerHTML=open.length?'<h3 style="font-size:12px">Агентам нужны уточнения</h3>'+open.map(q=>'<div class="question"><b>'+esc(names[q.agent])+' спрашивает</b>'+esc(q.question)+'</div>').join("")+'<div class="reply"><textarea id="managerReply" placeholder="Ответ менеджера — команда продолжит работу"></textarea><button id="replyButton" class="primary">Ответить</button></div>':""}
+function render(d){current=d;drawAgents(d);drawMonitor(d);drawBoard(d);$("runStatus").textContent=status(d.status)+(d.round?" · раунд "+d.round:"");$("runStatus").className="status "+(d.status||"");$("stop").disabled=!["running","stopping"].includes(d.status);$("start").disabled=!models.length||["running","stopping"].includes(d.status)}
+async function poll(){if(!runId)return;try{render(await api("/api/runs/"+runId));if(!["running","stopping"].includes(current.status)){clearInterval(timer);timer=null}}catch(e){clearInterval(timer);timer=null;alert(e.message)}}
+async function startRun(){const task=$("task").value.trim();if(!task){alert("Сначала поставь задачу.");return}$("start").disabled=true;try{const d=await api("/api/run",{task,context:$("context").value,models:Object.fromEntries(roles.map(r=>[r,$("model-"+r).value])),max_steps:Number($("maxSteps").value)});runId=d.run_id;selected="analyst";if(timer)clearInterval(timer);await poll();if(current&&["running","stopping"].includes(current.status))timer=setInterval(poll,900)}catch(e){alert(e.message);$("start").disabled=!models.length}}
+async function stopRun(){if(!runId)return;try{await api("/api/runs/"+runId+"/stop",{});await poll()}catch(e){alert(e.message)}}
+$("start").addEventListener("click",startRun);$("stop").addEventListener("click",stopRun);$("agents").addEventListener("click",e=>{const b=e.target.closest("[data-monitor]");if(b&&current){selected=b.dataset.monitor;drawMonitor(current)}});$("questions").addEventListener("click",async e=>{if(e.target.id!=="replyButton")return;const message=$("managerReply").value.trim();if(!message)return;e.target.disabled=true;try{await api("/api/runs/"+runId+"/reply",{message});await poll();if(timer)clearInterval(timer);if(current&&["running","stopping"].includes(current.status))timer=setInterval(poll,900)}catch(err){alert(err.message);e.target.disabled=false}});
+loadModels();
+</script></body></html>
