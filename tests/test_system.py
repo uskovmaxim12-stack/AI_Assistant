@@ -465,6 +465,10 @@ class EngineTests(unittest.TestCase):
                 for x in run["messages"]
             ))
             self.assertTrue(any(
+                x["sender"] == "analyst" and x["recipient"] == "coordinator"
+                for x in run["messages"]
+            ))
+            self.assertTrue(any(
                 x["sender"] == "procurement" and x["recipient"] == "coordinator"
                 for x in run["messages"]
             ))

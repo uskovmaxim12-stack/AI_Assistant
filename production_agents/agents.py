@@ -188,7 +188,15 @@ class AnalystAgent(AgentSession):
             self.name,
             "procurement",
             "analysis_report",
-            "Аналитик передал прогноз склада и риски",
+            "Аналитик передал прогноз склада и риски снабженцу",
+            note,
+            round_number,
+        )
+        bus.send(
+            self.name,
+            "coordinator",
+            "analysis_report",
+            "Аналитик передал прогноз склада и риски координатору",
             note,
             round_number,
         )

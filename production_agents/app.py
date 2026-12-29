@@ -245,10 +245,10 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Маршрут не найден."})
         except AgentResponseError as exc:
             self._json(502, {"error": str(exc), "code": "AGENT_RESPONSE_INVALID"})
-        except RuntimeError as exc:
-            self._json(409, {"error": str(exc), "code": "RUN_ALREADY_ACTIVE"})
         except OllamaError as exc:
             self._json(503, {"error": str(exc), "code": "OLLAMA_REQUIRED"})
+        except RuntimeError as exc:
+            self._json(409, {"error": str(exc), "code": "RUN_ALREADY_ACTIVE"})
         except (ValueError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc), "code": "INVALID_INPUT"})
         except PermissionError as exc:
