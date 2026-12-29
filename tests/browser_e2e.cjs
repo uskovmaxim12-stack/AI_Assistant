@@ -267,7 +267,7 @@ async function main() {
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#content h1").waitFor();
     await page.locator('[data-page="materials"]').click();
-    await page.getByText("Листовой металл", { exact: true }).waitFor();
+    await page.getByText("Листовой металл", { exact: true }).first().waitFor();
     assert.deepEqual(pageErrors, [], "Chromium reported uncaught page errors");
 
     process.stdout.write(
