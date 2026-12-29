@@ -1,0 +1,34 @@
+name: Experimental Agent Observation Room
+
+on:
+  push:
+    branches: [experiment/agent-observation-room]
+  pull_request:
+    branches: [experiment/agent-observation-room]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python
+        run: python -m compileall -q production_agents experiments/agent_observation_room
+      - name: Run existing project backend tests
+        run: python -m unittest discover -s tests -v
+      - name: Run observation-room tests
+        run: python -m unittest experiments.agent_observation_room.test_runtime experiments.agent_observation_room.test_server -v
+      - name: Install browser test dependency
+        run: npm install --no-save --no-package-lock playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run observation-room browser smoke test
+        run: node experiments/agent_observation_room/browser_smoke.cjs
