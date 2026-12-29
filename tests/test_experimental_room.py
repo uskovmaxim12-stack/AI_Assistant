@@ -102,7 +102,7 @@ class RoomTests(unittest.TestCase):
             self.assertEqual(len({id(room.agents[r].client) for r in server.ROLES}), 3)
             self.assertEqual(len(clients), 4)  # model discovery + three agent clients
             self.assertEqual(len(snapshot["messages"]), 1)
-            self.assertEqual(len(snapshot["findings"]), 1)
+            self.assertEqual(len(snapshot["findings"]), 2)
             for role in server.ROLES:
                 self.assertEqual(snapshot["agents"][role]["status"], "done")
                 self.assertGreaterEqual(snapshot["agents"][role]["calls"], 2)
